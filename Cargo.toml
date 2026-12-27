@@ -1,0 +1,59 @@
+[package]
+name = "masaustu-karakter"
+version = "0.1.0"
+edition = "2024"
+description = "Masaüstünde gezen karakter"
+publish = false
+
+[lib]
+name = "karakter"
+path = "src/lib.rs"
+
+[[bin]]
+name = "masaustu-karakter"
+path = "src/main.rs"
+test = false
+
+[features]
+# Karakter exe'nin içinde gelir; ayarlar %LOCALAPPDATA%\MasaustuKarakter altında durur.
+paket = []
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["webp", "png"] }
+jiff = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+winreg = "0.56"
+
+[dependencies.windows]
+version = "0.62"
+features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_Media_Audio",
+  "Win32_Media_Audio_Endpoints",
+  "Win32_Security",
+  "Win32_Storage_Xps",
+  "Win32_System_Com",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Ole",
+  "Win32_System_Power",
+  "Win32_System_SystemInformation",
+  "Win32_System_SystemServices",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+  "Win32_UI_WindowsAndMessaging",
+]
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true

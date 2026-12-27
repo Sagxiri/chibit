@@ -1,0 +1,9 @@
+{
+  "id": "layla",
+  "displayName": "Layla",
+  "personality": "drowsy",
+  "spritesheetPath": "spritesheet.png",
+  "license": "unspecified",
+  "rise": "cloud",
+  "climb": true
+}

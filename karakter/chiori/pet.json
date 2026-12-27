@@ -1,0 +1,9 @@
+{
+  "id": "chiori",
+  "displayName": "Chiori",
+  "spritesheetPath": "spritesheet.png",
+  "license": "unspecified",
+  "personality": "curious",
+  "rise": "rope",
+  "climb": true
+}

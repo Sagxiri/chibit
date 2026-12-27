@@ -1,0 +1,10 @@
+{
+  "id": "nilou",
+  "displayName": "Nilou",
+  "personality": "cheerful",
+  "spritesheetPath": "spritesheet.png",
+  "license": "unspecified",
+  "rise": "steps",
+  "climb": true,
+  "dance": true
+}

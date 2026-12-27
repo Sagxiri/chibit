@@ -1,0 +1,12 @@
+# Derleme çıktısı ve hazır paket (paket, GitHub'da sürüm olarak eklenir)
+/target/
+/paket/
+*.exe
+
+# Kişisel: bu bilgisayarın ayarları ve masaüstü simgeleri
+/ayarlar*.json
+/simge-yerleri*.json
+
+# Lisansı belirsiz veya eski karakter kareleri, yerel notlar
+/arsiv/
+/DEVIR.md

@@ -1,0 +1,9 @@
+{
+  "id": "skirk",
+  "displayName": "Skirk",
+  "personality": "stern",
+  "spritesheetPath": "spritesheet.png",
+  "license": "unspecified",
+  "rise": "glide",
+  "climb": true
+}

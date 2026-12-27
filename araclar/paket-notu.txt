@@ -1,0 +1,29 @@
+﻿CHIORI - masaüstünde gezen karakter
+
+AÇMAK
+Chiori.exe dosyasını bir klasöre çıkar, çift tıkla. Kurulum yok.
+Windows "bilgisayarınızı korudu" derse: Ek bilgi > Yine de çalıştır.
+(Program imzasız olduğu için bu uyarı çıkabilir.)
+
+KULLANMAK
+- Sağ tık: menü. Oyunlar, ayarlar ve sohbet orada.
+- Sol tuşla tut, sürükle, fırlat.
+- Saatin yanındaki simge: tıkla, karakter kapanır; yine tıkla, gelir.
+  Sağ tıklarsan menü açılır.
+  Simgeyi görmüyorsan küçük oka (^) bas, dışarı sürükle.
+- Tıkla veya üzerinde fareyi gezdir: tepki verir.
+- Masaüstü simgelerinin yerini değiştirebilir, dosyalarına dokunmaz.
+  İstemezsen menüden "Simgelere dokunabilsin" seçeneğini kapat.
+  Geri almak için: "Simgeleri eski yerine koy".
+
+SOHBET (isteğe bağlı)
+Bilgisayarında Claude uygulaması kurulu ve oturumun açık olmalı.
+Senin Claude kotandan harcar. Yazdıkların Claude'a gider,
+ekranını ve dosyalarını göremez. Claude yoksa gerisi yine çalışır.
+
+KALDIRMAK
+Menüden "Açılışta tepside beklesin" kapalı olsun, "Tamamen kapat" de.
+Sonra Chiori.exe dosyasını ve şu klasörü sil:
+%LOCALAPPDATA%\MasaustuKarakter
+
+Windows 10 veya 11 (64 bit) gerekir.
