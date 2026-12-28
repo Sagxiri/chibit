@@ -1,0 +1,39 @@
+name: Linux
+
+on:
+  push:
+    branches: [main, yazilim]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # rust-toolchain.toml Windows araçlarını seçer.
+  RUSTUP_TOOLCHAIN: stable
+  CARGO_TARGET: x86_64-unknown-linux-musl
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Araçları kur
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb openbox picom xterm x11-xserver-utils imagemagick fonts-noto-core python3-xlib lld
+          rustup toolchain install stable --profile minimal
+          rustup target add "$CARGO_TARGET"
+      - name: Testler
+        run: xvfb-run -a cargo test --target "$CARGO_TARGET"
+      - name: Derle
+        run: cargo build --release --features paket --target "$CARGO_TARGET"
+      - name: Ekranda dene
+        run: /usr/bin/python3 araclar/linux_dene.py "target/$CARGO_TARGET/release/masaustu-karakter" resimler
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resimler
+          path: resimler
+          retention-days: 7
