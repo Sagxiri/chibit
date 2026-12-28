@@ -1,17 +1,17 @@
 //! Konuşma balonu: tıklama geçiren katmanlı pencere. Şekil, kenar ve gölge
-//! burada hesaplanır; GDI yalnız yazının gri tonlu maskesini çizer.
-
-use std::ffi::c_void;
-
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
-use windows::Win32::Graphics::Gdi::*;
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{PCWSTR, w};
+//! burada hesaplanır; yazının gri tonlu maskesi sistemden gelir.
 
 use crate::types::Rect;
+use crate::window::Id;
 
-const CLASS: PCWSTR = w!("KarakterV2Balon");
+#[cfg(windows)]
+mod win;
+#[cfg(windows)]
+use win::{Shell, Type, text_mask};
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux::{Shell, Type, text_mask};
 
 // Ölçüler mantıksal piksel (96 dpi).
 const FONT_PX: f32 = 15.0;
@@ -36,7 +36,7 @@ const SHADE: [f32; 3] = [20.0, 22.0, 44.0];
 
 /// Ölçülmüş ve satırlara bölünmüş yazı.
 struct Block {
-    lines: Vec<Vec<u16>>,
+    lines: Vec<String>,
     width: i32,
     line_height: i32,
     height: i32,
@@ -57,7 +57,7 @@ struct Shape {
 }
 
 pub struct Bubble {
-    hwnd: HWND,
+    shell: Shell,
     visible: bool,
     dpi: f32,
     block: Option<Block>,
@@ -66,46 +66,7 @@ pub struct Bubble {
 
 impl Bubble {
     pub fn new() -> Result<Self, String> {
-        unsafe {
-            let instance = GetModuleHandleW(None)
-                .map_err(|e| format!("Balon modülü bulunamadı: {e}"))?
-                .into();
-            let class = WNDCLASSEXW {
-                cbSize: size_of::<WNDCLASSEXW>() as u32,
-                lpfnWndProc: Some(wndproc),
-                hInstance: instance,
-                lpszClassName: CLASS,
-                ..Default::default()
-            };
-            // Sınıf zaten kayıtlıysa 0 döner; sorun olursa pencere açılmaz.
-            RegisterClassExW(&class);
-            let hwnd = CreateWindowExW(
-                WS_EX_LAYERED
-                    | WS_EX_TRANSPARENT
-                    | WS_EX_TOOLWINDOW
-                    | WS_EX_TOPMOST
-                    | WS_EX_NOACTIVATE,
-                CLASS,
-                w!(""),
-                WS_POPUP,
-                0,
-                0,
-                1,
-                1,
-                None,
-                None,
-                Some(instance),
-                None,
-            )
-            .map_err(|e| format!("Balon penceresi açılamadı: {e}"))?;
-            Ok(Bubble {
-                hwnd,
-                visible: false,
-                dpi: 1.0,
-                block: None,
-                shape: None,
-            })
-        }
+        Ok(Bubble { shell: Shell::new()?, visible: false, dpi: 1.0, block: None, shape: None })
     }
 
     /// (x, y): kuyruk ucu. `area` içine sığdırılır.
@@ -127,9 +88,7 @@ impl Bubble {
             self.hide();
             return;
         }
-        unsafe {
-            let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
-        }
+        self.shell.show();
     }
 
     pub fn move_to(&mut self, x: i32, y: i32, area: Rect) {
@@ -138,18 +97,8 @@ impl Bubble {
         };
         let (shape, left, top) = place(block.width, block.height, x, y, self.dpi, area);
         if self.shape == Some(shape) {
-            unsafe {
-                let _ = SetWindowPos(
-                    self.hwnd,
-                    Some(HWND_TOPMOST),
-                    left,
-                    top,
-                    0,
-                    0,
-                    SWP_NOSIZE | SWP_NOACTIVATE,
-                );
-            }
-        } else if present(self.hwnd, block, &shape, self.dpi, left, top) {
+            self.shell.shift(left, top);
+        } else if present(&mut self.shell, block, &shape, self.dpi, left, top) {
             self.shape = Some(shape);
         }
     }
@@ -158,165 +107,34 @@ impl Bubble {
         self.visible = false;
         self.block = None;
         self.shape = None;
-        unsafe {
-            let _ = ShowWindow(self.hwnd, SW_HIDE);
-        }
+        self.shell.hide();
     }
 
     pub fn visible(&self) -> bool {
         self.visible
     }
 
-    pub fn hwnd(&self) -> HWND {
-        self.hwnd
-    }
-}
-
-impl Drop for Bubble {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = DestroyWindow(self.hwnd);
-        }
-    }
-}
-
-unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    unsafe { DefWindowProcW(hwnd, msg, wp, lp) }
-}
-
-/// Üstten aşağı 32 bit bitmap'li bellek DC'si; bırakılınca GDI nesneleri silinir.
-struct Canvas {
-    dc: HDC,
-    bitmap: HBITMAP,
-    old: HGDIOBJ,
-    bits: *mut u8,
-    len: usize,
-}
-
-impl Canvas {
-    fn new(w: i32, h: i32) -> Option<Self> {
-        unsafe {
-            let dc = CreateCompatibleDC(None);
-            if dc.is_invalid() {
-                return None;
-            }
-            let info = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: w,
-                    biHeight: -h,
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    biCompression: BI_RGB.0,
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
-            let mut bits: *mut c_void = std::ptr::null_mut();
-            match CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
-                Ok(bitmap) if !bits.is_null() => Some(Canvas {
-                    dc,
-                    bitmap,
-                    old: SelectObject(dc, bitmap.into()),
-                    bits: bits.cast(),
-                    len: w as usize * h as usize * 4,
-                }),
-                other => {
-                    if let Ok(bitmap) = other {
-                        let _ = DeleteObject(bitmap.into());
-                    }
-                    let _ = DeleteDC(dc);
-                    None
-                }
-            }
-        }
-    }
-
-    fn pixels(&mut self) -> &mut [u8] {
-        // Bellek bitmap yaşadığı sürece geçerli, boyu len kadar.
-        unsafe { std::slice::from_raw_parts_mut(self.bits, self.len) }
-    }
-}
-
-impl Drop for Canvas {
-    fn drop(&mut self) {
-        unsafe {
-            SelectObject(self.dc, self.old);
-            let _ = DeleteObject(self.bitmap.into());
-            let _ = DeleteDC(self.dc);
-        }
-    }
-}
-
-/// DC'ye seçili yazı tipi; bırakılınca silinir.
-struct Font {
-    dc: HDC,
-    font: HFONT,
-    old: HGDIOBJ,
-}
-
-impl Font {
-    fn select(dc: HDC, dpi: f32) -> Self {
-        unsafe {
-            let font = CreateFontW(
-                -(FONT_PX * dpi).round() as i32,
-                0,
-                0,
-                0,
-                FW_NORMAL.0 as i32,
-                0,
-                0,
-                0,
-                DEFAULT_CHARSET,
-                OUT_TT_PRECIS,
-                CLIP_DEFAULT_PRECIS,
-                ANTIALIASED_QUALITY,
-                0,
-                w!("Segoe UI"),
-            );
-            let old = SelectObject(dc, font.into());
-            Font { dc, font, old }
-        }
-    }
-}
-
-impl Drop for Font {
-    fn drop(&mut self) {
-        unsafe {
-            SelectObject(self.dc, self.old);
-            let _ = DeleteObject(self.font.into());
-        }
+    pub fn hwnd(&self) -> Id {
+        self.shell.id()
     }
 }
 
 fn measure(text: &str, dpi: f32, area: Rect) -> Option<Block> {
-    let canvas = Canvas::new(1, 1)?;
-    let _font = Font::select(canvas.dc, dpi);
-    let width_of = |s: &str| {
-        let wide: Vec<u16> = s.encode_utf16().collect();
-        let mut size = SIZE::default();
-        unsafe {
-            let _ = GetTextExtentPoint32W(canvas.dc, &wide, &mut size);
-        }
-        size.cx
-    };
+    let face = Type::new(dpi)?;
+    let width_of = |s: &str| face.width(s);
     let room = area.right - area.left - 2.0 * (PAD_X + EDGE) * dpi;
     let max = (MAX_TEXT * dpi).min(room).max(40.0) as i32;
     let lines = balanced(text, max, &width_of);
     if lines.is_empty() {
         return None;
     }
-    let mut tm = TEXTMETRICW::default();
-    unsafe {
-        let _ = GetTextMetricsW(canvas.dc, &mut tm);
-    }
     let width = lines.iter().map(|l| width_of(l)).max().unwrap_or(0);
-    let line_height = tm.tmHeight;
+    let line_height = face.line_height();
     Some(Block {
         width,
         line_height,
         height: line_height * lines.len() as i32,
-        lines: lines.iter().map(|l| l.encode_utf16().collect()).collect(),
+        lines,
     })
 }
 
@@ -481,35 +299,6 @@ fn distance(poly: &[(f32, f32)], x: f32, y: f32) -> f32 {
     if inside { -best.sqrt() } else { best.sqrt() }
 }
 
-/// Yazının kapsama maskesi (0 boş, 255 dolu), pencere boyutunda.
-fn text_mask(block: &Block, s: &Shape, dpi: f32) -> Option<Vec<u8>> {
-    let mut canvas = Canvas::new(s.win_w, s.win_h)?;
-    // Beyaza siyah yazılır: GDI'nin gama düzeltmesi koyu yazıya uyar.
-    canvas.pixels().fill(255);
-    {
-        let _font = Font::select(canvas.dc, dpi);
-        let left = s.pad + (s.body_w - block.width) / 2;
-        let top = s.pad + (s.body_h - block.height) / 2;
-        unsafe {
-            SetBkMode(canvas.dc, TRANSPARENT);
-            SetTextColor(canvas.dc, COLORREF(0));
-            for (i, line) in block.lines.iter().enumerate() {
-                let _ = TextOutW(canvas.dc, left, top + block.line_height * i as i32, line);
-            }
-            let _ = GdiFlush();
-        }
-    }
-    Some(
-        canvas
-            .pixels()
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|p| 255 - p[1])
-            .collect(),
-    )
-}
-
 /// Önceden çarpılmış BGRA pikseller.
 fn compose(s: &Shape, dpi: f32, mask: &[u8]) -> Vec<u8> {
     let poly = outline(s, dpi);
@@ -559,46 +348,13 @@ fn compose(s: &Shape, dpi: f32, mask: &[u8]) -> Vec<u8> {
     out
 }
 
-fn present(hwnd: HWND, block: &Block, s: &Shape, dpi: f32, left: i32, top: i32) -> bool {
-    let Some(mask) = text_mask(block, s, dpi) else {
-        return false;
-    };
-    let Some(mut canvas) = Canvas::new(s.win_w, s.win_h) else {
-        return false;
-    };
-    canvas.pixels().copy_from_slice(&compose(s, dpi, &mask));
-    let position = POINT { x: left, y: top };
-    let size = SIZE {
-        cx: s.win_w,
-        cy: s.win_h,
-    };
-    let origin = POINT::default();
-    let blend = BLENDFUNCTION {
-        BlendOp: AC_SRC_OVER as u8,
-        BlendFlags: 0,
-        SourceConstantAlpha: 255,
-        AlphaFormat: AC_SRC_ALPHA as u8,
-    };
-    unsafe {
-        UpdateLayeredWindow(
-            hwnd,
-            None,
-            Some(&position),
-            Some(&size),
-            Some(canvas.dc),
-            Some(&origin),
-            COLORREF(0),
-            Some(&blend),
-            ULW_ALPHA,
-        )
-        .is_ok()
-    }
+fn present(shell: &mut Shell, block: &Block, s: &Shape, dpi: f32, left: i32, top: i32) -> bool {
+    text_mask(block, s, dpi).is_some_and(|mask| shell.present(left, top, s.win_w, s.win_h, &compose(s, dpi, &mask)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows::Win32::System::Threading::{GR_GDIOBJECTS, GetCurrentProcess, GetGuiResources};
 
     const AREA: Rect = Rect {
         left: 0.0,
@@ -721,40 +477,6 @@ mod tests {
             assert!(block.lines.len() > 1);
             assert!(block.width as f32 <= MAX_TEXT * dpi);
         }
-    }
-
-    #[test]
-    fn window_shows_without_leaking_gdi_objects() {
-        let count = || unsafe { GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS) };
-        let mut b = Bubble::new().unwrap();
-        // Ekranda görünmesin diye monitörlerin dışındaki bir alan.
-        let area = Rect {
-            left: -30000.0,
-            top: -30000.0,
-            right: -28000.0,
-            bottom: -29000.0,
-        };
-        b.show("Deneme", -29000, -29200, 1.0, area);
-        b.hide();
-        let before = count();
-        for i in 0..200 {
-            b.show(
-                "Uzun bir deneme cümlesi, satır kaydırsın diye.",
-                -29000,
-                -29200,
-                1.5,
-                area,
-            );
-            assert!(b.visible());
-            assert!(unsafe { IsWindowVisible(b.hwnd()) }.as_bool());
-            b.move_to(-29000 + i, -29200, area);
-            b.move_to(-28010, -29990, area);
-            b.hide();
-        }
-        assert!(count() <= before + 8, "{before} -> {}", count());
-        assert!(!b.visible());
-        b.show("  ", 0, 0, 1.0, area);
-        assert!(!b.visible());
     }
 
     /// Gözle denetim: BALON_PNG yoluna masaüstü benzeri zeminler üstünde örnekler yazar.

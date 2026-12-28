@@ -3,8 +3,11 @@
 use std::collections::VecDeque;
 use std::time::Instant;
 
+#[cfg(windows)]
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+#[cfg(windows)]
 use windows::Win32::System::SystemInformation::GetTickCount;
+#[cfg(windows)]
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 
 use crate::settings::{Exam, Settings};
@@ -200,13 +203,7 @@ pub struct Facts {
 
 pub fn read_facts(active_minutes: u32) -> Facts {
     let now = jiff::Zoned::now();
-    let mut p = SYSTEM_POWER_STATUS::default();
-    // BatteryFlag 128: pil yok; 255: bilinmiyor.
-    let battery = (unsafe { GetSystemPowerStatus(&mut p) }.is_ok()
-        && p.BatteryFlag != 255
-        && p.BatteryFlag & 128 == 0
-        && p.BatteryLifePercent <= 100)
-        .then_some((p.BatteryLifePercent, p.ACLineStatus == 1));
+    let battery = battery();
     Facts {
         hour: now.hour() as u8,
         today: now.date().to_string(),
@@ -215,7 +212,38 @@ pub fn read_facts(active_minutes: u32) -> Facts {
     }
 }
 
+/// (yüzde, şarjda); pil yoksa boş.
+#[cfg(windows)]
+fn battery() -> Option<(u8, bool)> {
+    let mut p = SYSTEM_POWER_STATUS::default();
+    // BatteryFlag 128: pil yok; 255: bilinmiyor.
+    (unsafe { GetSystemPowerStatus(&mut p) }.is_ok()
+        && p.BatteryFlag != 255
+        && p.BatteryFlag & 128 == 0
+        && p.BatteryLifePercent <= 100)
+        .then_some((p.BatteryLifePercent, p.ACLineStatus == 1))
+}
+
+#[cfg(not(windows))]
+fn battery() -> Option<(u8, bool)> {
+    let read = |p: &std::path::Path, name: &str| std::fs::read_to_string(p.join(name)).ok().map(|s| s.trim().to_string());
+    std::fs::read_dir("/sys/class/power_supply").ok()?.flatten().map(|e| e.path()).find_map(|p| {
+        // Kablosuz fare ve kulaklık da pil olarak görünür.
+        if read(&p, "type")? != "Battery" || read(&p, "scope").as_deref() == Some("Device") {
+            return None;
+        }
+        let level = read(&p, "capacity")?.parse::<u8>().ok()?.min(100);
+        Some((level, read(&p, "status")? != "Discharging"))
+    })
+}
+
+#[cfg(not(windows))]
+pub fn idle_seconds() -> u32 {
+    crate::x11::idle_seconds()
+}
+
 /// Son klavye/fare girişinden beri geçen saniye.
+#[cfg(windows)]
 pub fn idle_seconds() -> u32 {
     let mut info = LASTINPUTINFO {
         cbSize: size_of::<LASTINPUTINFO>() as u32,

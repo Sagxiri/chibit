@@ -4,12 +4,14 @@
 use crate::types::Nature;
 use std::collections::VecDeque;
 use std::io::{Read, Write};
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const TIMEOUT: Duration = Duration::from_secs(45);
 /// Hatırlanan son konuşma sayısı.
@@ -166,8 +168,9 @@ fn run(system: &str, prompt: &str) -> Result<String, String> {
         .args(["--system-prompt", system])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW);
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
     for (key, _) in std::env::vars_os() {
         let name = key.to_string_lossy().to_uppercase();
         if name != "CLAUDE_CONFIG_DIR" && (name.starts_with("CLAUDE") || name.starts_with("ANTHROPIC")) {
@@ -216,6 +219,18 @@ fn result(out: &[u8]) -> Result<String, String> {
 }
 
 /// PATH'teki veya masaüstü uygulamasının indirdiği en yeni Claude Code.
+#[cfg(not(windows))]
+fn exe() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    std::env::split_paths(&path)
+        .map(|d| d.join("claude"))
+        // Uygulama menüsünden açılınca kabuğun PATH ekleri gelmez.
+        .chain([".local/bin/claude", ".claude/local/claude"].map(|p| home.join(p)))
+        .find(|p| p.is_file())
+}
+
+#[cfg(windows)]
 fn exe() -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     if let Some(p) = std::env::split_paths(&path).map(|d| d.join("claude.exe")).find(|p| p.is_file()) {

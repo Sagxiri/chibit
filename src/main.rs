@@ -1,4 +1,4 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -17,25 +17,15 @@ use karakter::panel::{Action, Panel};
 use karakter::settings::Settings;
 use karakter::sprite::{self, Character, Sheet};
 use karakter::stage::Canvas;
+use karakter::system;
 use karakter::toys::{Ball, Cargo, Moment, Placed, ball_image};
 use karakter::types::{Act, Anim, Errand, Event, IconSpot, Input, Nature, Pose, Reaction, Rect, Rise, Surface, World};
 use karakter::view::{FolderView, Painter, paint_image, paint_rope};
 use karakter::window::{self, Layer, MenuCmd, MenuState, Overlay, PetWindow, UiEvent};
 use karakter::world;
-use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
-use windows::Win32::System::Threading::CreateMutexW;
-use windows::Win32::UI::HiDpi::{
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
-};
-use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
-use windows::core::{HSTRING, w};
 
-const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_NAME: &str = "MasaustuKarakterV2";
 /// Tepsi simgesinin kenarı; Windows ekrana göre küçültür.
 const ICON: i32 = 32;
-/// Windows açılışında verilen seçenek: gizli başlar, tepside bekler.
-const IN_TRAY: &str = "--tepsi";
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 const SIZES: [f32; 3] = [0.55, 0.75, 1.0];
 
@@ -109,20 +99,13 @@ struct Toy {
 
 fn main() {
     if let Err(e) = run() {
-        unsafe {
-            MessageBoxW(None, &HSTRING::from(e), w!("Masaüstü Karakter"), MB_OK | MB_ICONERROR);
-        }
+        system::complain(&e);
     }
 }
 
 fn run() -> Result<(), String> {
-    unsafe {
-        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    }
-    // Tutamak süreç boyunca açık kalır; ikinci kopya ilkini gösterip kapanır.
-    let _mutex = unsafe { CreateMutexW(None, false, w!("Local\\MasaustuKarakterV2")) }
-        .map_err(|e| e.to_string())?;
-    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+    // İkinci kopya ilkini gösterip kapanır.
+    if !system::claim()? {
         window::show_running();
         return Ok(());
     }
@@ -154,7 +137,7 @@ fn run() -> Result<(), String> {
     };
     let mut window = PetWindow::new()?;
     // Windows açılışında karakter ortaya çıkmaz, tepside bekler.
-    let mut hidden = std::env::args().any(|a| a == IN_TRAY);
+    let mut hidden = std::env::args().any(|a| a == system::IN_TRAY);
     badge(&mut window, &mut sheet, &characters[character].name, hidden);
     let mut bubble = Bubble::new()?;
 
@@ -203,7 +186,7 @@ fn run() -> Result<(), String> {
     let mut last_tray: Option<Instant> = None;
     let mut shown = true;
     let mut fullscreen = false;
-    let mut autostart = autostart_enabled();
+    let mut autostart = system::autostart_enabled();
     let mut bubble_until: Option<Instant> = None;
     // Saklambacın kuralı okunana kadar balon eski yerinde kalır.
     let mut rule_until = Instant::now();
@@ -430,7 +413,7 @@ fn run() -> Result<(), String> {
                             }
                         }
                         MenuCmd::ToggleAutostart => {
-                            if set_autostart(!autostart).is_ok() {
+                            if system::set_autostart(!autostart).is_ok() {
                                 autostart = !autostart;
                             }
                         }
@@ -1240,8 +1223,7 @@ fn app_dir() -> Result<PathBuf, String> {
             )),*]
         };
     }
-    let home = std::env::var_os("LOCALAPPDATA").ok_or("Kullanıcı klasörü bulunamadı.")?;
-    let home = PathBuf::from(home).join("MasaustuKarakterV2");
+    let home = system::data_dir().ok_or("Kullanıcı klasörü bulunamadı.")?;
     let write = || -> std::io::Result<()> {
         for (id, pet, sheet) in pets!("chiori", "layla", "nilou", "skirk") {
             let dir = home.join("karakter").join(id);
@@ -1287,21 +1269,5 @@ fn fade(px: &mut [u8]) {
     for p in px.as_chunks_mut::<4>().0 {
         let gray = (u32::from(p[0]) * 29 + u32::from(p[1]) * 150 + u32::from(p[2]) * 77) / 256;
         *p = [gray as u8, gray as u8, gray as u8, (u32::from(p[3]) * 3 / 5) as u8];
-    }
-}
-
-fn autostart_enabled() -> bool {
-    winreg::HKCU
-        .open_subkey(RUN_KEY)
-        .and_then(|k| k.get_value::<String, _>(RUN_NAME))
-        .is_ok()
-}
-
-fn set_autostart(on: bool) -> std::io::Result<()> {
-    let (key, _) = winreg::HKCU.create_subkey(RUN_KEY)?;
-    if on {
-        key.set_value(RUN_NAME, &format!("\"{}\" {IN_TRAY}", std::env::current_exe()?.display()))
-    } else {
-        key.delete_value(RUN_NAME)
     }
 }

@@ -4,23 +4,32 @@
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{HGLOBAL, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
-use windows::Win32::UI::Input::KeyboardAndMouse::{SetFocus, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, GetKeyState};
-use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{PCWSTR, w};
-
 use crate::types::Nature;
 use crate::bubble::wrap;
 use crate::chat::MAX_ASK;
 use crate::stage::{Affine, Canvas, Picture};
 use crate::text::Pen;
 use crate::types::Rect;
-use crate::window::{self, MenuState, Surface};
+use crate::window::{self, Id, MenuState};
 
-const CLASS: PCWSTR = w!("MasaustuKarakterV2Panel");
+#[cfg(windows)]
+mod win;
+#[cfg(windows)]
+use win::Shell;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux::Shell;
+
+/// Tuş numaraları; Windows'unkilerle aynı.
+mod keys {
+    pub const TAB: u16 = 0x09;
+    pub const RETURN: u16 = 0x0D;
+    pub const ESCAPE: u16 = 0x1B;
+    pub const SPACE: u16 = 0x20;
+    pub const LEFT: u16 = 0x25;
+    pub const RIGHT: u16 = 0x27;
+}
 
 // Ölçüler mantıksal piksel (96 dpi).
 const W: f32 = 336.0;
@@ -169,14 +178,8 @@ enum Raw {
     Blur,
 }
 
-struct Shared {
-    raw: RefCell<Vec<Raw>>,
-}
-
 pub struct Panel {
-    hwnd: HWND,
-    shared: *mut Shared,
-    surface: Option<Surface>,
+    shell: Shell,
     pen: Pen,
     canvas: Canvas,
     pub state: MenuState,
@@ -200,7 +203,6 @@ pub struct Panel {
     focus: Option<usize>,
     dirty: bool,
     tick: u32,
-    before: HWND,
     opened: Instant,
     /// Çarkın hedefi ve o anki yeri (isim sayısı olarak, sarılmadan).
     aim: i32,
@@ -214,73 +216,40 @@ pub struct Panel {
 
 impl Panel {
     pub fn new(state: MenuState) -> Result<Self, String> {
-        unsafe {
-            let module = GetModuleHandleW(None).map_err(|e| format!("Modül alınamadı: {e}"))?;
-            let instance = HINSTANCE(module.0);
-            let class = WNDCLASSEXW {
-                cbSize: size_of::<WNDCLASSEXW>() as u32,
-                lpfnWndProc: Some(wndproc),
-                hInstance: instance,
-                hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
-                lpszClassName: CLASS,
-                ..Default::default()
-            };
-            RegisterClassExW(&class);
-            let hwnd = CreateWindowExW(
-                WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
-                CLASS,
-                w!("Karakter menüsü"),
-                WS_POPUP,
-                0,
-                0,
-                1,
-                1,
-                None,
-                None,
-                Some(instance),
-                None,
-            )
-            .map_err(|e| format!("Menü penceresi açılamadı: {e}"))?;
-            let aim = state.character as i32;
-            let shared = Box::into_raw(Box::new(Shared { raw: RefCell::new(Vec::new()) }));
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, shared as isize);
-            Ok(Panel {
-                hwnd,
-                shared,
-                surface: None,
-                pen: Pen::new().ok_or("Yazı çizilemiyor.")?,
-                canvas: Canvas::default(),
-                state,
-                open: false,
-                dpi: 1.0,
-                at: (0, 0),
-                area: Rect { left: 0.0, top: 0.0, right: 1280.0, bottom: 720.0 },
-                bottom: 0,
-                portrait: Vec::new(),
-                name: String::new(),
-                mood: "".into(),
-                reply: String::new(),
-                failed: false,
-                thinking: false,
-                input: String::new(),
-                high: None,
-                hover: None,
-                focus: None,
-                dirty: false,
-                tick: 0,
-                before: HWND::default(),
-                opened: Instant::now(),
-                aim,
-                roll: aim as f32,
-                rolled: Instant::now(),
-                turned: None,
-                notch: 0,
-            })
-        }
+        let aim = state.character as i32;
+        Ok(Panel {
+            shell: Shell::new()?,
+            pen: Pen::new().ok_or("Yazı çizilemiyor.")?,
+            canvas: Canvas::default(),
+            state,
+            open: false,
+            dpi: 1.0,
+            at: (0, 0),
+            area: Rect { left: 0.0, top: 0.0, right: 1280.0, bottom: 720.0 },
+            bottom: 0,
+            portrait: Vec::new(),
+            name: String::new(),
+            mood: "".into(),
+            reply: String::new(),
+            failed: false,
+            thinking: false,
+            input: String::new(),
+            high: None,
+            hover: None,
+            focus: None,
+            dirty: false,
+            tick: 0,
+            opened: Instant::now(),
+            aim,
+            roll: aim as f32,
+            rolled: Instant::now(),
+            turned: None,
+            notch: 0,
+        })
     }
 
-    pub fn hwnd(&self) -> HWND {
-        self.hwnd
+    pub fn hwnd(&self) -> Id {
+        self.shell.id()
     }
 
     pub fn is_open(&self) -> bool {
@@ -379,32 +348,19 @@ impl Panel {
         self.opened = Instant::now();
         self.dirty = true;
         self.render();
-        unsafe {
-            (*self.shared).raw.borrow_mut().clear();
-            self.before = GetForegroundWindow();
-            let _ = ShowWindow(self.hwnd, SW_SHOW);
-            let _ = SetForegroundWindow(self.hwnd);
-            let _ = SetFocus(Some(self.hwnd));
-        }
+        self.shell.show();
     }
 
     pub fn close(&mut self) {
         if !std::mem::take(&mut self.open) {
             return;
         }
-        unsafe {
-            let front = GetForegroundWindow() == self.hwnd;
-            let _ = ShowWindow(self.hwnd, SW_HIDE);
-            if front && !self.before.is_invalid() {
-                let _ = SetForegroundWindow(self.before);
-            }
-        }
+        self.shell.hide();
     }
 
     /// Bekleyen tuş ve fareyi işler, değiştiyse yeniden çizer. `secs`: programın açık süresi.
     pub fn poll(&mut self, secs: f32) -> Vec<Action> {
-        // SAFETY: shared, Drop'a kadar geçerli; borç hemen bırakılır.
-        let raw = std::mem::take(&mut *unsafe { &*self.shared }.raw.borrow_mut());
+        let raw = self.shell.take();
         let mut out = Vec::new();
         if !self.open {
             return out;
@@ -486,7 +442,7 @@ impl Panel {
             }
             22 => {
                 let room = MAX_ASK.saturating_sub(self.input.chars().count());
-                let text = clipboard(self.hwnd).unwrap_or_default();
+                let text = self.shell.clipboard().unwrap_or_default();
                 self.input.extend(text.chars().map(|c| if c.is_control() { ' ' } else { c }).take(room));
             }
             0xD800..=0xDBFF => {
@@ -505,9 +461,9 @@ impl Panel {
     }
 
     fn key(&mut self, k: u16, shift: bool, out: &mut Vec<Action>) {
-        if k == VK_ESCAPE.0 {
+        if k == keys::ESCAPE {
             self.close();
-        } else if k == VK_TAB.0 {
+        } else if k == keys::TAB {
             let ids: Vec<usize> = self.items().iter().map(|i| i.id).filter(|i| *i != FIELD && *i != WHEEL).collect();
             let at = self.focus.and_then(|f| ids.iter().position(|i| *i == f));
             // Sonuncudan sonra yazı satırına döner.
@@ -518,11 +474,11 @@ impl Panel {
                 (Some(i), true) => i.checked_sub(1).map(|i| ids[i]),
             };
             self.dirty = true;
-        } else if k == VK_LEFT.0 || k == VK_RIGHT.0 {
-            self.turn(if k == VK_LEFT.0 { -1 } else { 1 });
-        } else if let Some(id) = self.focus.filter(|_| k == VK_RETURN.0 || k == VK_SPACE.0) {
+        } else if k == keys::LEFT || k == keys::RIGHT {
+            self.turn(if k == keys::LEFT { -1 } else { 1 });
+        } else if let Some(id) = self.focus.filter(|_| k == keys::RETURN || k == keys::SPACE) {
             self.press(id, out);
-        } else if k == VK_RETURN.0 && !self.thinking && !self.input.trim().is_empty() {
+        } else if k == keys::RETURN && !self.thinking && !self.input.trim().is_empty() {
             let text = std::mem::take(&mut self.input);
             self.thinking = true;
             self.failed = false;
@@ -579,11 +535,13 @@ impl Panel {
         }
         y += 150.0;
         let folder = if s.inside { "Klasörden çıkar" } else { "Bir klasöre sok" };
+        // Masaüstü simgeleri yalnız Windows'ta okunur.
+        let desk = if cfg!(windows) { 3 } else { 0 };
         for (id, icon, label) in [
             (window::CMD_FOLDER, &FOLDER, folder),
             (window::CMD_CARRY, &CARRY, "Bir simge taşıt"),
             (window::CMD_RESTORE, &RESTORE, "Simgeleri eski yerine koy"),
-        ] {
+        ].into_iter().take(desk) {
             add(id, Kind::Row(icon), label, [PAD, y, full, 32.0]);
             y += 32.0;
         }
@@ -593,6 +551,9 @@ impl Panel {
             (window::CMD_TOUCH, s.touch_icons, "Simgelere dokunabilsin"),
             (window::CMD_AUTOSTART, s.autostart, "Açılışta tepside beklesin"),
         ] {
+            if id == window::CMD_TOUCH && desk == 0 {
+                continue;
+            }
             add(id, Kind::Switch(on), label, [PAD, y, full, 29.0]);
             y += 29.0;
         }
@@ -632,7 +593,7 @@ impl Panel {
         let mut c = std::mem::take(&mut self.canvas);
         c.reset(0, 0, w, h);
         self.paint(&mut c, &items);
-        window::present(self.hwnd, &mut self.surface, self.at.0, top, w, h, &c.px);
+        self.shell.present(self.at.0, top, w, h, &c.px);
         self.canvas = c;
     }
 
@@ -839,17 +800,6 @@ impl Panel {
     }
 }
 
-impl Drop for Panel {
-    fn drop(&mut self) {
-        self.surface = None;
-        unsafe {
-            SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, 0);
-            let _ = DestroyWindow(self.hwnd);
-            drop(Box::from_raw(self.shared));
-        }
-    }
-}
-
 type Toy = (usize, &'static Icon, &'static str);
 
 /// Her huyun kendi altı düğmesi.
@@ -959,58 +909,6 @@ fn stamp(c: &mut Canvas, icon: &Icon, x: i32, y: i32, u: i32) {
     }
 }
 
-fn clipboard(hwnd: HWND) -> Option<String> {
-    const CF_UNICODETEXT: u32 = 13;
-    unsafe {
-        OpenClipboard(Some(hwnd)).ok()?;
-        let text = GetClipboardData(CF_UNICODETEXT).ok().and_then(|h| {
-            let mem = HGLOBAL(h.0);
-            let p = GlobalLock(mem) as *const u16;
-            if p.is_null() {
-                return None;
-            }
-            // Pano metni sıfırla biter; yine de sınırlı okunur.
-            let len = (0..MAX_ASK * 2).take_while(|i| *p.add(*i) != 0).count();
-            let text = String::from_utf16_lossy(std::slice::from_raw_parts(p, len));
-            let _ = GlobalUnlock(mem);
-            Some(text)
-        });
-        let _ = CloseClipboard();
-        text
-    }
-}
-
-unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    unsafe {
-        let shared = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Shared;
-        let Some(shared) = shared.as_ref() else {
-            return DefWindowProcW(hwnd, msg, wparam, lparam);
-        };
-        let point = || (i32::from(lparam.0 as u16 as i16), i32::from((lparam.0 >> 16) as u16 as i16));
-        let raw = match msg {
-            WM_MOUSEMOVE => {
-                let (x, y) = point();
-                Raw::Move(x, y)
-            }
-            WM_LBUTTONDOWN => {
-                let (x, y) = point();
-                Raw::Down(x, y)
-            }
-            WM_NCMOUSEMOVE => Raw::Leave,
-            WM_MOUSEWHEEL => Raw::Wheel(i32::from((wparam.0 >> 16) as u16 as i16)),
-            WM_CHAR => Raw::Char(wparam.0 as u16),
-            WM_KEYDOWN => Raw::Key(wparam.0 as u16, GetKeyState(i32::from(VK_SHIFT.0)) < 0),
-            WM_ACTIVATE if wparam.0 as u16 == 0 => Raw::Blur,
-            WM_CLOSE => Raw::Key(VK_ESCAPE.0, false),
-            _ => return DefWindowProcW(hwnd, msg, wparam, lparam),
-        };
-        if let Ok(mut list) = shared.raw.try_borrow_mut() {
-            list.push(raw);
-        }
-        LRESULT(0)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1070,16 +968,16 @@ mod tests {
         }
         assert_eq!(p.input, "Selam ğ😀");
         p.typed(8);
-        p.key(VK_RETURN.0, false, &mut out);
+        p.key(keys::RETURN, false, &mut out);
         assert!(matches!(&out[..], [Action::Say(t)] if t == "Selam ğ"));
         // Cevap beklerken ikinci soru gitmez.
         p.typed(65);
-        p.key(VK_RETURN.0, false, &mut out);
+        p.key(keys::RETURN, false, &mut out);
         assert_eq!(out.len(), 1);
         p.answer("Merhaba", false);
-        p.key(VK_TAB.0, false, &mut out);
+        p.key(keys::TAB, false, &mut out);
         assert_eq!(p.focus, Some(window::CMD_BALL));
-        p.key(VK_RETURN.0, false, &mut out);
+        p.key(keys::RETURN, false, &mut out);
         assert!(matches!(out[1], Action::Command(window::CMD_BALL)) && !p.open);
     }
 

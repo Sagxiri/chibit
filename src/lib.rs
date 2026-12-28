@@ -8,6 +8,7 @@ pub mod motion;
 pub mod settings;
 pub mod sprite;
 pub mod stage;
+pub mod system;
 pub mod toys;
 pub mod types;
 pub mod voices;
@@ -17,3 +18,5 @@ pub mod text;
 pub mod view;
 pub mod window;
 pub mod world;
+#[cfg(target_os = "linux")]
+pub(crate) mod x11;

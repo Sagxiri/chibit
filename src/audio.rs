@@ -4,13 +4,18 @@
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
+#[cfg(windows)]
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
 use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
+#[cfg(windows)]
 use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eConsole, eRender};
+#[cfg(windows)]
 use windows::Win32::System::Com::{
     CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
+#[cfg(windows)]
 use windows::core::Result;
 
 #[derive(Default)]
@@ -23,6 +28,13 @@ struct Shared {
 pub struct Ear(Arc<Shared>);
 
 impl Ear {
+    /// Linux'ta ses dinlenmez; karakter yalnız menüden dans eder.
+    #[cfg(not(windows))]
+    pub fn start() -> Self {
+        Ear(Arc::default())
+    }
+
+    #[cfg(windows)]
     pub fn start() -> Self {
         let shared = Arc::new(Shared::default());
         let out = shared.clone();
@@ -65,6 +77,7 @@ impl Ear {
     }
 }
 
+#[cfg(windows)]
 fn open() -> Result<IAudioMeterInformation> {
     unsafe {
         let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
@@ -73,6 +86,7 @@ fn open() -> Result<IAudioMeterInformation> {
 }
 
 /// Seviye dizisinden vuruş ve müzik algısı.
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Default)]
 struct Rhythm {
     now: f32,
@@ -84,8 +98,10 @@ struct Rhythm {
     music: bool,
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 const WINDOW: f32 = 8.0;
 
+#[cfg_attr(not(windows), allow(dead_code))]
 impl Rhythm {
     /// Yeni bir vuruşsa `true`.
     fn feed(&mut self, now: f32, level: f32) -> bool {
@@ -182,6 +198,7 @@ mod tests {
     /// Gerçek aygıttan birkaç okuma.
     #[test]
     #[ignore]
+    #[cfg(windows)]
     fn dinle() {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
