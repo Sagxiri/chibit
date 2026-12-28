@@ -359,10 +359,17 @@ pub enum Reaction {
     FocusStart,
     FocusDone,
     FocusCut,
-    /// Menüden istenen gösteriler.
+    /// Menüden istenen gösteriler ve bitişleri.
     Dance,
+    DanceEnd,
     Drill,
     Doll,
+    DollEnd,
+    /// Fareyle havaya kaldırıldı, sonra sağ salim yere bırakıldı.
+    Held,
+    Dropped,
+    /// Kendi yoluyla yükseğe çıkmaya başladı.
+    Rise,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

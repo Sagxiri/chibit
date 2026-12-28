@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-/// Bilgisayar açılışında verilen seçenek: gizli başlar, tepside bekler.
+/// Bu seçenekle açılırsa gizli başlar, tepside bekler. 0.6.0'a kadar açılış kaydı bunu verirdi.
 pub const IN_TRAY: &str = "--tepsi";
 
 #[cfg(windows)]
@@ -13,9 +13,12 @@ mod win {
     use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
     use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
     use windows::core::{HSTRING, w};
+    use winreg::enums::{KEY_QUERY_VALUE, KEY_SET_VALUE};
 
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const RUN_NAME: &str = "Chibit";
+    /// Windows 11'in tepsi simgeleri; her programın kaydını Windows açar.
+    const TRAY_KEY: &str = r"Control Panel\NotifyIconSettings";
     /// 0.4.0'daki ad; ayarlar ve açılış kaydı yeni ada taşınır.
     const OLD_NAME: &str = "MasaustuKarakterV2";
 
@@ -42,16 +45,51 @@ mod win {
         {
             let _ = key.delete_value(OLD_NAME);
         }
-        has(RUN_NAME)
+        let entry = winreg::HKCU.open_subkey(RUN_KEY).and_then(|k| k.get_value::<String, _>(RUN_NAME));
+        if entry.as_ref().is_ok_and(|e| e.ends_with(IN_TRAY)) {
+            let _ = set_autostart(true);
+        }
+        entry.is_ok()
     }
 
     pub fn set_autostart(on: bool) -> std::io::Result<()> {
         let (key, _) = winreg::HKCU.create_subkey(RUN_KEY)?;
         if on {
-            key.set_value(RUN_NAME, &format!("\"{}\" {IN_TRAY}", std::env::current_exe()?.display()))
+            key.set_value(RUN_NAME, &format!("\"{}\"", std::env::current_exe()?.display()))
         } else {
             key.delete_value(RUN_NAME)
         }
+    }
+
+    /// Bu programın tepsi kayıtları; eski Windows'ta ve simge hiç görünmediyse boş.
+    fn tray_entries() -> Vec<winreg::RegKey> {
+        let Ok(exe) = std::env::current_exe() else { return Vec::new() };
+        let exe = exe.to_string_lossy().to_lowercase();
+        let Ok(all) = winreg::HKCU.open_subkey(TRAY_KEY) else { return Vec::new() };
+        all.enum_keys()
+            .flatten()
+            .filter_map(|name| all.open_subkey_with_flags(name, KEY_QUERY_VALUE | KEY_SET_VALUE).ok())
+            .filter(|k| k.get_value::<String, _>("ExecutablePath").is_ok_and(|p| same_program(&p, &exe)))
+            .collect()
+    }
+
+    /// Windows bazı klasörlerin yerine başa `{...}` biçiminde bir numara yazar.
+    fn same_program(entry: &str, exe: &str) -> bool {
+        let entry = entry.to_lowercase();
+        match entry.strip_prefix('{').and_then(|e| e.split_once('}')) {
+            Some((_, rest)) => rest.len() > 1 && exe.ends_with(rest),
+            None => entry == exe,
+        }
+    }
+
+    /// Simge saatin yanında hep görünüyor mu; Windows bunu ayarlatmıyorsa boş.
+    pub fn pinned() -> Option<bool> {
+        let entries = tray_entries();
+        (!entries.is_empty()).then(|| entries.iter().any(|k| k.get_value::<u32, _>("IsPromoted").is_ok_and(|v| v == 1)))
+    }
+
+    pub fn set_pinned(on: bool) -> std::io::Result<()> {
+        tray_entries().iter().try_for_each(|k| k.set_value("IsPromoted", &u32::from(on)))
     }
 
     pub fn data_dir() -> Option<PathBuf> {
@@ -70,6 +108,14 @@ mod win {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn tray_entry_is_matched_to_this_program_only() {
+            let exe = r"c:\program files\chibit\chibit.exe";
+            assert!(same_program(r"C:\Program Files\Chibit\Chibit.exe", exe));
+            assert!(same_program(r"{6D809377-6AF0-444B-8957-A3773F02200E}\Chibit\Chibit.exe", exe));
+            assert!(!same_program(r"C:\Baska\Chibit.exe", exe) && !same_program("{6D80}", exe) && !same_program("", exe));
+        }
 
         #[test]
         fn settings_move_to_the_new_name_once() {
@@ -118,7 +164,21 @@ mod linux {
     }
 
     pub fn autostart_enabled() -> bool {
-        entry().is_some_and(|p| p.is_file())
+        let Some(path) = entry() else { return false };
+        let text = std::fs::read_to_string(&path);
+        if text.as_ref().is_ok_and(|t| t.contains(IN_TRAY)) {
+            let _ = set_autostart(true);
+        }
+        text.is_ok()
+    }
+
+    /// Tepsi simgesinin yerini masaüstü ortamı belirler.
+    pub fn pinned() -> Option<bool> {
+        None
+    }
+
+    pub fn set_pinned(_: bool) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
     }
 
     pub fn set_autostart(on: bool) -> std::io::Result<()> {
@@ -141,7 +201,7 @@ mod linux {
                 c => quoted.push(c),
             }
         }
-        format!("[Desktop Entry]\nType=Application\nName=Chibit\nExec=\"{quoted}\" {IN_TRAY}\n")
+        format!("[Desktop Entry]\nType=Application\nName=Chibit\nExec=\"{quoted}\"\n")
     }
 
     pub fn data_dir() -> Option<PathBuf> {
@@ -155,7 +215,7 @@ mod linux {
         #[test]
         fn autostart_entry_quotes_the_path() {
             let t = desktop_entry(Path::new("/home/a b/%karakter"));
-            assert!(t.contains("Exec=\"/home/a b/%%karakter\" --tepsi\n"), "{t}");
+            assert!(t.contains("Exec=\"/home/a b/%%karakter\"\n"), "{t}");
         }
     }
 }

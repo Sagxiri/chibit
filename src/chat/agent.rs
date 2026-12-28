@@ -76,7 +76,7 @@ impl Trouble {
                 Provider::Codex => "Codex bu bilgisayarda bulunamadı. Codex uygulamasını kur, sonra yeniden dene.".into(),
                 Provider::Antigravity => "Antigravity'nin komut satırı aracı (agy) bulunamadı. Uygulaması tek başına yetmiyor; kurulumu README'de.".into(),
             },
-            Trouble::SignedOut if cfg!(windows) => format!("{name} hesabın bağlı değil. Bağlamak için aşağıdaki {name} düğmesine bas."),
+            Trouble::SignedOut if cfg!(windows) => format!("{name} hesabın bağlı değil. Bağlamak için oka basıp {name} seçeneğine yeniden bas."),
             Trouble::SignedOut => format!("{name} hesabın bağlı değil. Uçbirimde şunu çalıştır: {}", login_line(p)),
             Trouble::Limit => format!("{name} kotan doldu. Yenilenince yine konuşuruz."),
             Trouble::Old => format!("{name} sürümün eski görünüyor. Güncelle, sonra yeniden yaz."),

@@ -138,7 +138,9 @@ enum Kind {
     Row(&'static Icon),
     Switch(bool),
     Size(u8, bool),
-    /// Yan yana seçeneklerden biri; seçili mi.
+    /// Yazı satırının sonundaki ok; liste açık mı.
+    Arrow(bool),
+    /// Okun açtığı listeden bir satır; seçili mi.
     Choice(bool),
     Text,
     Field,
@@ -159,6 +161,11 @@ const FIELD: usize = 1000;
 const WHEEL: usize = 1001;
 const WHEEL_BACK: usize = 1002;
 const WHEEL_NEXT: usize = 1003;
+const ARROW: usize = 1004;
+/// Okun eni; listenin eni ve satır boyu.
+const ARROW_W: f32 = 36.0;
+const LIST_W: f32 = 132.0;
+const LIST_ROW: f32 = 29.0;
 /// Çark durunca karakterin değişmesi için beklenen süre.
 const CHOOSE: Duration = Duration::from_millis(420);
 /// Çarktaki iki isim arasındaki açı (radyan).
@@ -198,6 +205,8 @@ pub struct Panel {
     reply: String,
     failed: bool,
     pub thinking: bool,
+    /// Sohbet aracı listesi açık.
+    picking: bool,
     input: String,
     high: Option<u16>,
     hover: Option<usize>,
@@ -235,6 +244,7 @@ impl Panel {
             reply: String::new(),
             failed: false,
             thinking: false,
+            picking: false,
             input: String::new(),
             high: None,
             hover: None,
@@ -347,7 +357,7 @@ impl Panel {
         let high = area.top + self.height() * self.dpi + 8.0;
         self.at.0 = x.min(area.right - w - 8.0).max(area.left + 8.0) as i32;
         self.bottom = (anchor.1 + 30.0 * self.dpi).max(high).min(low) as i32;
-        (self.hover, self.focus) = (None, None);
+        (self.hover, self.focus, self.picking) = (None, None, false);
         self.open = true;
         self.opened = Instant::now();
         self.dirty = true;
@@ -375,7 +385,13 @@ impl Panel {
                 Raw::Leave => self.set_hover(None),
                 Raw::Down(x, y) => {
                     self.focus = None;
-                    if let Some(id) = self.hit(x, y) {
+                    let id = self.hit(x, y);
+                    // Listenin dışına basınca liste kapanır.
+                    if self.picking && id.is_none_or(|i| i != ARROW && !is_choice(i)) {
+                        self.picking = false;
+                        self.dirty = true;
+                    }
+                    if let Some(id) = id {
                         self.press(id, &mut out);
                     }
                 }
@@ -425,13 +441,20 @@ impl Panel {
         if id == FIELD {
             return;
         }
+        if id == ARROW {
+            self.picking = !self.picking;
+            return;
+        }
+        if is_choice(id) {
+            self.picking = false;
+            self.focus = self.focus.map(|_| ARROW);
+        }
         if let Some(Kind::Wheel(by)) = self.items().iter().find(|i| i.id == id).map(|i| i.kind) {
             self.turn(by);
             return;
         }
-        let keep = self.items().iter().any(|i| {
-            i.id == id && matches!(i.kind, Kind::Switch(_) | Kind::Size(..) | Kind::Choice(_))
-        });
+        let keep = is_choice(id)
+            || self.items().iter().any(|i| i.id == id && matches!(i.kind, Kind::Switch(_) | Kind::Size(..)));
         out.push(Action::Command(id));
         // Yapacağı şey ekranda görünsün diye çekilir; ayarlar açık kalır.
         if !keep {
@@ -465,7 +488,10 @@ impl Panel {
     }
 
     fn key(&mut self, k: u16, shift: bool, out: &mut Vec<Action>) {
-        if k == keys::ESCAPE {
+        if k == keys::ESCAPE && self.picking {
+            self.picking = false;
+            self.dirty = true;
+        } else if k == keys::ESCAPE {
             self.close();
         } else if k == keys::TAB {
             let ids: Vec<usize> = self.items().iter().map(|i| i.id).filter(|i| *i != FIELD && *i != WHEEL).collect();
@@ -527,10 +553,19 @@ impl Panel {
         let mut out = Vec::new();
         let full = W - 2.0 * PAD;
         let mut y = PEEK + 58.0 + self.talk_height();
+        // Liste okun üstüne açılır ve altındakileri örter; o yüzden aramada başta durur.
+        if self.picking {
+            let top = y - 12.0 - LIST_ROW * Provider::ALL.len() as f32;
+            for (i, p) in Provider::ALL.into_iter().enumerate() {
+                let r = [W - PAD - LIST_W + 5.0, top + i as f32 * LIST_ROW, LIST_W - 10.0, LIST_ROW];
+                out.push(Item { id: window::CMD_CHAT + i, kind: Kind::Choice(s.chat == p), label: p.name().into(), r });
+            }
+        }
         let mut add = |id: usize, kind: Kind, label: &str, r: [f32; 4]| {
             out.push(Item { id, kind, label: label.into(), r });
         };
-        add(FIELD, Kind::Field, "", [PAD, y, full, 38.0]);
+        add(FIELD, Kind::Field, "", [PAD, y, full - ARROW_W, 38.0]);
+        add(ARROW, Kind::Arrow(self.picking), "", [W - PAD - ARROW_W, y, ARROW_W, 38.0]);
         y += 50.0;
         let toys = toys(s.nature, s.focusing, s.show.as_deref());
         let w = full / 3.0;
@@ -550,14 +585,14 @@ impl Panel {
             y += 32.0;
         }
         y += 14.0;
+        let start = if cfg!(windows) { "Windows ile başlat" } else { "Bilgisayarla başlat" };
         for (id, on, label) in [
-            (window::CMD_QUIET, s.quiet, "Kendiliğinden konuşmasın"),
-            (window::CMD_TOUCH, s.touch_icons, "Simgelere dokunabilsin"),
-            (window::CMD_AUTOSTART, s.autostart, "Açılışta tepside beklesin"),
+            (window::CMD_QUIET, Some(s.quiet), "Kendiliğinden konuşmasın"),
+            (window::CMD_TOUCH, (desk > 0).then_some(s.touch_icons), "Simgelere dokunabilsin"),
+            (window::CMD_AUTOSTART, Some(s.autostart), start),
+            (window::CMD_PIN, s.pinned, "Tepsiye sabitle"),
         ] {
-            if id == window::CMD_TOUCH && desk == 0 {
-                continue;
-            }
+            let Some(on) = on else { continue };
             add(id, Kind::Switch(on), label, [PAD, y, full, 29.0]);
             y += 29.0;
         }
@@ -571,14 +606,7 @@ impl Panel {
                 36.0,
             ]);
         }
-        y += 40.0;
-        let wide = [62.0, 60.0, 96.0];
-        let mut x = W - PAD - wide.iter().sum::<f32>();
-        for (i, (p, w)) in Provider::ALL.into_iter().zip(wide).enumerate() {
-            add(window::CMD_CHAT + i, Kind::Choice(s.chat == p), p.name(), [x, y, w, 26.0]);
-            x += w;
-        }
-        y += 34.0;
+        y += 42.0;
         if s.characters.len() > 1 {
             let third = full / 3.0;
             for (i, (id, by)) in [(WHEEL_BACK, -1), (WHEEL, 0), (WHEEL_NEXT, 1)].into_iter().enumerate() {
@@ -646,11 +674,8 @@ impl Panel {
             }
         }
         let y = |k: usize| items.iter().find(|i| i.id == k).map(|i| i.r[1]);
-        if let Some(i) = items.iter().find(|i| i.id == window::CMD_CHAT) {
-            plate(c, px(i.r[0]), px(i.r[1]), px(W - PAD), px(i.r[1] + i.r[3]), u, WELL);
-            self.pen.draw(c, "Sohbet", px(PAD), px(i.r[1] + 4.0), px(14.0), 400, LIGHT);
-        }
-        for i in items {
+        let (list, rest): (Vec<&Item>, Vec<&Item>) = items.iter().partition(|i| is_choice(i.id));
+        for i in rest {
             self.paint_item(c, i, u);
         }
         if let Some(y) = y(window::CMD_SIZE) {
@@ -658,6 +683,16 @@ impl Panel {
         }
         if let Some(y) = y(WHEEL) {
             self.paint_wheel(c, px(y), px(y + DRUM), u);
+        }
+        // Liste her şeyin üstünde.
+        if let (Some(a), Some(b)) = (list.first(), list.last()) {
+            let (x0, x1) = (px(W - PAD - LIST_W), px(W - PAD));
+            let (y0, y1) = (px(a.r[1] - 5.0), px(b.r[1] + b.r[3] + 5.0));
+            plate(c, x0 - u, y0 - u, x1 + u, y1 + u, u, EDGE);
+            plate(c, x0, y0, x1, y1, u, LIFT);
+            for i in list {
+                self.paint_item(c, i, u);
+            }
         }
     }
 
@@ -777,12 +812,26 @@ impl Panel {
             }
             Kind::Choice(on) => {
                 if on || hot {
-                    plate(c, x0, y0, x1, y1, u, if on { accent(self.state.nature) } else { LIFT });
+                    plate(c, x0, y0, x1, y1, u, if on { accent(self.state.nature) } else { WELL });
                 }
-                let (small, bold) = (px(13.0), if on { 600 } else { 400 });
-                let (w, h) = self.pen.size(&i.label, small, bold);
-                let ink = if on { EDGE } else if hot { LIGHT } else { SOFT };
-                self.pen.draw(c, &i.label, (x0 + x1 - w) / 2, (y0 + y1 - h) / 2, small, bold, ink);
+                let bold = if on { 600 } else { 400 };
+                let h = self.pen.size(&i.label, size, bold).1;
+                self.pen.draw(c, &i.label, x0 + px(12.0), (y0 + y1 - h) / 2, size, bold, if on { EDGE } else { LIGHT });
+            }
+            // Görev çubuğundaki gizli simgeler oku gibi: kapalıyken yukarı, açıkken aşağı bakar.
+            Kind::Arrow(open) => {
+                if hot || open {
+                    plate(c, x0 + px(3.0), y0 + px(4.0), x1 - px(4.0), y1 - px(4.0), u, LIFT);
+                }
+                let t = (u * 2 / 3).max(1);
+                let (cx, cy) = ((x0 + x1) / 2 - t / 2, (y0 + y1) / 2);
+                let ink = if hot || open { accent(self.state.nature) } else { SOFT };
+                for k in 0..4 {
+                    let y = if open { cy + (1 - k) * t } else { cy + (k - 2) * t };
+                    for x in [cx - k * t, cx + k * t] {
+                        rect(c, x, y, x + t, y + t + t / 2, ink);
+                    }
+                }
             }
             Kind::Wheel(_) => {}
             Kind::Text => {
@@ -797,8 +846,9 @@ impl Panel {
                 self.pen.draw(c, &i.label, x, y0 + px(6.0), size, 400, ink);
             }
             Kind::Field => {
-                plate(c, x0, y0, x1, y1, u, WELL);
-                let (left, room) = (x0 + px(12.0), i.r[2] - 26.0);
+                // Ok da aynı kutunun içinde durur.
+                plate(c, x0, y0, x1 + px(ARROW_W), y1, u, WELL);
+                let (left, room) = (x0 + px(12.0), i.r[2] - 18.0);
                 let ty = y0 + px(10.0);
                 let mut end = left;
                 if self.input.is_empty() {
@@ -822,6 +872,11 @@ impl Panel {
             }
         }
     }
+}
+
+/// Sohbet aracı listesinden bir satır mı.
+fn is_choice(id: usize) -> bool {
+    (window::CMD_CHAT..window::CMD_CHAT + Provider::ALL.len()).contains(&id)
 }
 
 type Toy<'a> = (usize, &'static Icon, &'a str);
@@ -949,6 +1004,7 @@ mod tests {
             hidden: false,
             size: 2,
             autostart: false,
+            pinned: Some(false),
             characters: vec!["Bir".into(), "İkinci".into()],
             character: 1,
             touch_icons: true,
@@ -979,7 +1035,10 @@ mod tests {
         }
         // Simge işleri ve izni yalnız Windows'ta var.
         let desk = if cfg!(windows) { 3 + 1 } else { 0 };
-        assert_eq!(items.len(), 1 + 6 + desk + 2 + 3 + 3 + 3 + 2);
+        assert_eq!(items.len(), 2 + 6 + desk + 3 + 3 + 3 + 2);
+        // Sistem ayarlatmıyorsa sabitleme satırı çıkmaz.
+        let p = Panel::new(MenuState { pinned: None, ..state() }).unwrap();
+        assert!(p.items().iter().all(|i| i.id != window::CMD_PIN));
         // Her huyun düğmeleri çalışır ve hepsinde gel ile uyut bulunur.
         for n in [Nature::Plain, Nature::Curious, Nature::Stern, Nature::Graceful, Nature::Cheerful, Nature::Drowsy] {
             for (busy, show) in [(false, None), (true, None), (false, Some("Yemek ye"))] {
@@ -1011,19 +1070,39 @@ mod tests {
         assert_eq!(out.len(), 1);
         p.answer("Merhaba", false);
         p.key(keys::TAB, false, &mut out);
+        assert_eq!(p.focus, Some(ARROW));
+        p.key(keys::TAB, false, &mut out);
         assert_eq!(p.focus, Some(window::CMD_BALL));
         p.key(keys::RETURN, false, &mut out);
         assert!(matches!(out[1], Action::Command(window::CMD_BALL)) && !p.open);
     }
 
     #[test]
-    fn choosing_a_chat_tool_keeps_the_panel_open() {
+    fn the_arrow_opens_the_chat_tools_and_choosing_closes_the_list() {
         let mut p = Panel::new(state()).unwrap();
         p.open = true;
         let mut out = Vec::new();
+        assert!(p.items().iter().all(|i| !is_choice(i.id)));
+        // Ok yazı satırının en sağındadır.
+        let ids = |p: &Panel, id: usize| p.items().into_iter().find(|i| i.id == id).unwrap().r;
+        let (field, arrow) = (ids(&p, FIELD), ids(&p, ARROW));
+        assert!(arrow[1] == field[1] && arrow[0] >= field[0] + field[2] - 0.1 && (arrow[0] + arrow[2] - (W - PAD)).abs() < 0.1);
+        p.press(ARROW, &mut out);
+        let list: Vec<Item> = p.items().into_iter().filter(|i| is_choice(i.id)).collect();
+        assert!(p.picking && list.len() == 3 && out.is_empty());
+        for i in &list {
+            // Panelin içinde, okun üstünde; tıklama altındakine geçmez.
+            assert!(i.r[1] >= 6.0 && i.r[1] + i.r[3] <= arrow[1] && i.r[0] + i.r[2] <= W - PAD);
+            assert_eq!(p.hit((i.r[0] + 9.0) as i32, (i.r[1] + 9.0) as i32), Some(i.id));
+        }
+        // Escape önce listeyi kapatır.
+        p.key(keys::ESCAPE, false, &mut out);
+        assert!(p.open && !p.picking);
+        p.press(ARROW, &mut out);
         p.press(window::CMD_CHAT + 1, &mut out);
-        assert!(p.open && matches!(out[..], [Action::Command(c)] if matches!(window::command(c), Some(window::MenuCmd::Chat(Provider::Codex)))));
+        assert!(p.open && !p.picking && matches!(out[..], [Action::Command(c)] if matches!(window::command(c), Some(window::MenuCmd::Chat(Provider::Codex)))));
         p.set_state(MenuState { chat: Provider::Codex, ..state() });
+        p.picking = true;
         let on: Vec<String> = p.items().into_iter().filter(|i| i.kind == Kind::Choice(true)).map(|i| i.label).collect();
         assert_eq!(on, ["Codex"]);
     }
@@ -1086,8 +1165,12 @@ mod tests {
         p.set_character("Chiori", vec![(w, h, art.to_vec())]);
         p.mood = "Etrafa bakınıyor".into();
         p.state.characters = ["Chiori", "Nilou", "Skirk"].map(String::from).to_vec();
-        for (n, reply) in [(0, ""), (1, "Tırmandım bile! Yukarıdan bakınca klasörlerin çok dağınık duruyor, birini taşımamı ister misin?")] {
+        for (n, reply) in [(0, ""), (2, "Codex hesabın bağlı. Yaz, konuşalım."), (1, "Tırmandım bile! Yukarıdan bakınca klasörlerin çok dağınık duruyor, birini taşımamı ister misin?")] {
             p.reply = reply.into();
+            p.picking = n == 2;
+            if n == 2 {
+                p.hover = Some(window::CMD_CHAT + 2);
+            }
             if n == 1 {
                 p.input = "Bana bir şey anlat".into();
                 p.hover = Some(window::CMD_SEEK);

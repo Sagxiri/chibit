@@ -33,6 +33,8 @@ pub enum MenuCmd {
     /// `MenuState::characters` içindeki sıra.
     SetCharacter(usize),
     ToggleAutostart,
+    /// Tepsi simgesi hep görünsün.
+    TogglePin,
     SayNow,
     /// Karaktere doğrudan iletilen istek.
     Do(Input),
@@ -56,6 +58,8 @@ pub struct MenuState {
     /// 0 küçük, 1 orta, 2 büyük
     pub size: u8,
     pub autostart: bool,
+    /// Tepsi simgesi hep görünüyor mu; sistem ayarlatmıyorsa boş.
+    pub pinned: Option<bool>,
     pub characters: Vec<String>,
     pub character: usize,
     pub touch_icons: bool,
@@ -97,6 +101,7 @@ pub const CMD_TELL: usize = 27;
 pub const CMD_DANCE: usize = 28;
 pub const CMD_DRILL: usize = 29;
 pub const CMD_DOLL: usize = 32;
+pub const CMD_PIN: usize = 33;
 /// Sırası `Provider::ALL` ile aynı.
 pub const CMD_CHAT: usize = 40;
 pub const CMD_SIZE: usize = 10;
@@ -168,6 +173,7 @@ pub fn command(id: usize) -> Option<MenuCmd> {
         CMD_QUIET => Some(MenuCmd::ToggleQuiet),
         CMD_HIDE => Some(MenuCmd::ToggleHidden),
         CMD_AUTOSTART => Some(MenuCmd::ToggleAutostart),
+        CMD_PIN => Some(MenuCmd::TogglePin),
         CMD_QUIT => Some(MenuCmd::Quit),
         i if (CMD_SIZE..CMD_SIZE + 3).contains(&i) => {
             Some(MenuCmd::SetSize((i - CMD_SIZE) as u8))

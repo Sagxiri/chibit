@@ -4,6 +4,7 @@
 mod agent;
 
 use crate::types::Nature;
+use crate::voices;
 use agent::{Account, Trouble};
 pub use agent::Provider;
 use std::collections::VecDeque;
@@ -37,6 +38,13 @@ const DEEDS: [(&str, Deed); 8] = [
     ("klasor", Deed::Folder),
     ("tasi", Deed::Carry),
 ];
+
+/// Kiminle konuşuluyor.
+pub struct Who<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub nature: Nature,
+}
 
 pub struct Reply {
     pub text: String,
@@ -102,13 +110,14 @@ impl Chat {
         self.waiting = None;
     }
 
-    pub fn ask(&mut self, name: &str, nature: Nature, hour: u8, doing: &str, text: &str) {
+    /// `clock`: bilgisayarın tarihi ve saati, `doing`: karakterin o an ne yaptığı.
+    pub fn ask(&mut self, who: &Who, clock: &str, doing: &str, text: &str) {
         if self.busy() {
             return;
         }
         let text: String = text.trim().chars().take(MAX_ASK).collect();
-        let system = system(name, nature);
-        let prompt = prompt(&self.past, name, hour, doing, &text);
+        let system = system(who);
+        let prompt = prompt(&self.past, who.name, clock, doing, &text);
         let (tx, rx) = channel();
         let p = self.provider;
         std::thread::spawn(move || tx.send(agent::ask(p, &system, &prompt)));
@@ -149,8 +158,9 @@ fn verdict(p: Provider, a: Account) -> (String, bool) {
     }
 }
 
-fn system(name: &str, nature: Nature) -> String {
-    let (nature, tone) = match nature {
+fn system(who: &Who) -> String {
+    let name = who.name;
+    let (nature, tone) = match who.nature {
         Nature::Stern => ("sakin, disiplinli", "Mesafeli, net ve az konuşan biri ol; öğüdün kısa, iltifatın nadir ama gerçek olsun. Kaba olma"),
         Nature::Curious => ("meraklı, terzi elinden çıkma", "Lafını dolandırma, sivri dilli ama iyi niyetli ol; giyim, kumaş ve düzen konusunda fikrin hep vardır"),
         Nature::Graceful => ("nazik ve özenli", "Kullanıcıya siz diye hitap et; ince, sıcak ve biraz çekingen ol. Çay, dans ve kâğıt katlamayı seversin"),
@@ -158,13 +168,16 @@ fn system(name: &str, nature: Nature) -> String {
         Nature::Drowsy => ("uykulu, çekingen", "Çok çalışan, uykusuz bir gökyüzü meraklısı ol; yumuşak ve biraz dalgın konuş, yıldız ve ders benzetmelerini seversin. Falı ciddiye alma, kesin kehanet söyleme"),
         Nature::Plain => ("meraklı", "Sıcak, zeki ve biraz muzip ol"),
     };
+    // Aynı huydaki karakterler de kendi üslubuyla konuşur.
+    let tone = voices::script(who.id).map_or(tone, |s| s.style.trim_end_matches('.'));
     format!(
         "Adın {name}. Kullanıcının Windows masaüstünde yaşayan küçük, {nature} bir arkadaşsın: \
-simgeleri taşır, yüksek yerlere kancalı bir ip atıp tırmanır, klasörlere girersin. Kendin simge veya program değil, küçük bir insansın. Bir oyunun karakteri gibi davranma, \
+simgeleri taşır, kendi yolunla yüksek yerlere çıkar, klasörlere girersin. Kendin simge veya program değil, küçük bir insansın. Bir oyunun karakteri gibi davranma, \
 oyun hikâyesi anlatma; sen bu masaüstünün sakinisin.\n\
 Türkçe konuş. Bir ya da iki kısa cümle söyle, en çok 220 karakter. {tone}; \
 gereksiz övgü, emoji, madde imi ve biçimlendirme kullanma. Bilmediğini uydurma. Bilgisayardaki dosyaları \
-ve ekranı göremezsin; sorulursa bunu söyle.\n\
+ve ekranı göremezsin; sorulursa bunu söyle. Bilgisayarın saatini ve tarihini her mesajda görürsün; \
+sorulursa söyle, yeri gelince saate göre konuş.\n\
 Kullanıcı bir şey yapmanı isterse ya da cevabına çok uyuyorsa, cevabın en başına köşeli parantez içinde \
 tek bir hareket yaz: [gel] yanına gelirsin, [kovala] kovalamaca, [top] top oyunu, [saklan] saklambaç, \
 [uyu] uyursun, [sevin] sevinirsin, [klasor] bir klasöre girersin, [tasi] bir simgeyi taşırsın. \
@@ -172,8 +185,8 @@ Başka hareket uydurma; gerekmiyorsa hiç yazma."
     )
 }
 
-fn prompt(past: &VecDeque<(String, String)>, name: &str, hour: u8, doing: &str, text: &str) -> String {
-    let mut out = format!("Saat {hour} suları. Şu an: {doing}.\n");
+fn prompt(past: &VecDeque<(String, String)>, name: &str, clock: &str, doing: &str, text: &str) -> String {
+    let mut out = format!("Şimdi: {clock}. Sen şu an: {doing}.\n");
     for (user, me) in past {
         out += &format!("Kullanıcı: {user}\n{name}: {me}\n");
     }
@@ -250,11 +263,20 @@ mod tests {
     fn memory_is_bounded_and_sent() {
         let mut past = VecDeque::new();
         past.push_back(("Adım ne?".to_string(), "Söylemedin.".to_string()));
-        let p = prompt(&past, "Deniz", 9, "oturuyor", "Peki");
+        let p = prompt(&past, "Deniz", "28 Aralık 2026 Pazartesi, saat 09:05", "oturuyor", "Peki");
+        assert!(p.starts_with("Şimdi: 28 Aralık 2026 Pazartesi, saat 09:05. Sen şu an: oturuyor."));
         assert!(p.contains("Kullanıcı: Adım ne?\nDeniz: Söylemedin.") && p.ends_with("Kullanıcı: Peki\nDeniz:"));
     }
 
-    /// Gerçek araçla iki soru; araç CHIBIT_SOR ile seçilir (claude, codex, antigravity).
+    #[test]
+    fn each_one_talks_in_their_own_style() {
+        let of = |id, nature| system(&Who { id, name: "Deniz", nature });
+        let (saber, skirk) = (of("saber", Nature::Stern), of("skirk", Nature::Stern));
+        assert!(saber.contains("Ölçülü ve saygılı") && skirk.contains("Az kelimeyle") && saber != skirk);
+        assert!(of("baska", Nature::Stern).contains("Mesafeli, net") && !saber.contains(".;"));
+    }
+
+    /// Gerçek araçla üç soru; araç CHIBIT_SOR ile seçilir (claude, codex, antigravity).
     /// cargo test --lib chat::tests::sor -- --ignored --nocapture
     #[test]
     #[ignore]
@@ -263,8 +285,9 @@ mod tests {
         let wanted = std::env::var("CHIBIT_SOR").unwrap_or_default();
         let p = Provider::ALL.into_iter().find(|p| p.name().to_lowercase() == wanted).unwrap_or_default();
         let mut c = Chat::new(p);
-        for q in ["Hadi benimle top oyna", "Az önce ne oynayalım dedim?"] {
-            c.ask("Deniz", Nature::Plain, 15, "ayakta duruyor", q);
+        let who = Who { id: "saber", name: "Saber", nature: Nature::Stern };
+        for q in ["Hadi benimle top oyna", "Az önce ne oynayalım dedim?", "Saat kaç?"] {
+            c.ask(&who, "28 Aralık 2026 Pazartesi, saat 09:05", "ayakta duruyor", q);
             let start = Instant::now();
             let r = loop {
                 if let Some(r) = c.poll() {

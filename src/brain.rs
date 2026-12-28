@@ -724,6 +724,7 @@ impl Brain {
                 self.shake_dir = 0.0;
                 self.shake_x = finite(world.cursor.0, self.x);
                 self.dizzy = false;
+                self.react(Reaction::Held);
                 if self.seek > 0.0 {
                     self.react(Reaction::Seen((SEEK_SECS - self.seek) as u32));
                 }
@@ -1426,7 +1427,9 @@ impl Brain {
             }
             State::Dance => {
                 if self.t >= self.dur || !(world.music || self.solo) {
-                    self.solo = false;
+                    if std::mem::take(&mut self.solo) {
+                        self.react(Reaction::DanceEnd);
+                    }
                     self.idle(1.0, 3.0);
                 }
             }
@@ -2121,6 +2124,9 @@ impl Brain {
         }
         self.support = None;
         self.sleeping = false;
+        if id != 0 && self.reaction.is_none() {
+            self.react(Reaction::Rise);
+        }
         self.enter(State::Ride { id, from, to: (tx, ty), hops }, secs);
     }
 
@@ -2499,7 +2505,10 @@ impl Brain {
             self.support = Some(sup);
             let hurt = self.dizzy || (self.thrown && impact > HARD_LANDING * s);
             self.dizzy = false;
-            self.thrown = false;
+            let dropped = std::mem::take(&mut self.thrown);
+            if dropped && !hurt && !self.talking {
+                self.react(Reaction::Dropped);
+            }
             if hurt {
                 self.react(Reaction::Dizzy);
                 self.enter(State::Dizzy, 2.6);

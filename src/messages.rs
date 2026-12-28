@@ -12,7 +12,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINF
 
 use crate::settings::{Exam, Settings};
 use crate::types::{Nature, Reaction};
-use crate::voices::{self, voice};
+use crate::voices::{self, Topic};
 
 const BREAK_MINUTES: u32 = 50;
 /// Mola yaklaşırken sohbet bekletilir ki saatlik hak molaya kalsın.
@@ -193,8 +193,30 @@ pub const CANT_CARRY: &str = "Simgeleri taşıyamam: ya izin kapalı ya da Windo
 const AUTO_GAP: f64 = 120.0;
 const TOUCH_GAP: f64 = 12.0;
 
+/// Kendiliğinden söylediği sözlerin bu kadarı saatle ilgili.
+const CLOCK_SHARE: f64 = 0.35;
+/// Bu kadarı da üç sözlük küçük bir anlatı.
+const STORY_SHARE: f64 = 0.12;
+
+const DAYS: [&str; 7] = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
+const MONTHS: [&str; 12] = [
+    "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
+];
+
+/// Bilgisayarın saati, sohbet için: "28 Aralık 2026 Pazartesi, saat 19:08".
+pub fn clock() -> String {
+    clock_text(jiff::Zoned::now().datetime())
+}
+
+fn clock_text(t: jiff::civil::DateTime) -> String {
+    let day = DAYS[t.weekday().to_monday_zero_offset() as usize];
+    let month = MONTHS[t.month() as usize - 1];
+    format!("{} {month} {} {day}, saat {:02}:{:02}", t.day(), t.year(), t.hour(), t.minute())
+}
+
 pub struct Facts {
     pub hour: u8,
+    pub minute: u8,
     pub today: String,
     /// (yüzde, şarjda)
     pub battery: Option<(u8, bool)>,
@@ -206,6 +228,7 @@ pub fn read_facts(active_minutes: u32) -> Facts {
     let battery = battery();
     Facts {
         hour: now.hour() as u8,
+        minute: now.minute() as u8,
         today: now.date().to_string(),
         battery,
         active_minutes,
@@ -273,8 +296,11 @@ pub struct Messenger {
     night_told: String,
     exam_told: String,
     reacted_at: Option<f64>,
-    /// Her huy kendi cümlelerini kullanır.
-    pub nature: Nature,
+    /// Arka arkaya söylenecek sözlerin kalanı.
+    queue: VecDeque<&'static str>,
+    /// Karakterin klasör adı ve huyu; cümleler bunlara göre seçilir.
+    id: String,
+    nature: Nature,
 }
 
 impl Messenger {
@@ -293,10 +319,80 @@ impl Messenger {
             night_told: String::new(),
             exam_told: String::new(),
             reacted_at: None,
+            queue: VecDeque::new(),
+            id: String::new(),
             nature: Nature::Plain,
         };
         m.greet_at = 4.0 + 4.0 * m.unit();
         m
+    }
+
+    /// Konuşan karakter değişti.
+    pub fn meet(&mut self, id: &str, nature: Nature) {
+        (self.id, self.nature) = (id.into(), nature);
+        self.hush();
+    }
+
+    /// Anlatının kalanından vazgeçer.
+    pub fn hush(&mut self) {
+        self.queue.clear();
+    }
+
+    /// Anlatı sürüyorsa sıradaki söz.
+    pub fn more(&mut self) -> Option<&'static str> {
+        self.queue.pop_front()
+    }
+
+    fn lines(&self, t: Topic) -> Vec<&'static str> {
+        voices::pool(&self.id, self.nature, t)
+    }
+
+    /// Karakterin kendi sözlerinden biri; yoksa ortak havuzdan.
+    fn say(&mut self, t: Topic, common: &'static [&'static str]) -> String {
+        let own = self.lines(t);
+        self.pick(if own.is_empty() { common } else { &own })
+    }
+
+    /// Karakter bu tepki için kendi sözüne sahip mi.
+    pub fn knows(&self, r: Reaction) -> bool {
+        !self.lines(Topic::React(r)).is_empty()
+    }
+
+    /// Kapanırken; sözü yoksa boş.
+    pub fn farewell(&mut self) -> Option<String> {
+        self.hush();
+        let own = self.lines(Topic::Farewell);
+        (!own.is_empty()).then(|| self.pick(&own))
+    }
+
+    /// Kendiliğinden veya "Bir şey söyle" ile: bazen saate bakar, bazen kısa bir şey anlatır.
+    fn talk(&mut self, f: &Facts) -> String {
+        self.hush();
+        let roll = self.unit();
+        if roll < CLOCK_SHARE
+            && let Some(text) = self.about_time(f)
+        {
+            return text;
+        }
+        if roll > 1.0 - STORY_SHARE
+            && let Some([first, rest @ ..]) = voices::script(&self.id).map(|s| s.sequence.as_slice())
+            && !self.recent.contains(first)
+        {
+            self.queue.extend(rest.iter().map(String::as_str));
+            return first.clone();
+        }
+        self.say(Topic::Chat, CHAT)
+    }
+
+    /// Saate dair henüz söylenmemiş bir söz.
+    fn about_time(&mut self, f: &Facts) -> Option<String> {
+        let own = self.lines(Topic::at(f.hour));
+        if own.iter().all(|t| self.recent.iter().any(|r| r == t)) {
+            return None;
+        }
+        let template = self.pick(&own);
+        self.remember(&template);
+        Some(template.replace("{saat}", &format!("{:02}:{:02}", f.hour, f.minute)))
     }
 
     /// `elapsed_secs`: önceki saniyelik adımdan beri geçen süre.
@@ -341,16 +437,17 @@ impl Messenger {
         if (HOLD_MINUTES..BREAK_MINUTES).contains(&f.active_minutes) {
             return None;
         }
-        let text = self.pick(voice(self.nature).map_or(CHAT, |v| v.chat));
+        let text = self.talk(f);
         Some(self.sent(text, gap))
     }
 
     /// Menüden istenen mesaj; sessiz mod ve saatlik sınır uygulanmaz.
     pub fn say_now(&mut self, s: &Settings, f: &Facts) -> String {
         self.rearm(f);
+        self.hush();
         let text = match self.urgent(f).or_else(|| self.daily(s, f)) {
             Some(t) => t,
-            None => self.pick(voice(self.nature).map_or(CHAT, |v| v.chat)),
+            None => self.talk(f),
         };
         self.greeted = true;
         self.next_at = self.next_at.max(self.now + 300.0);
@@ -360,7 +457,8 @@ impl Messenger {
 
     /// Menüden istenen kombin, dize veya öğüt.
     pub fn tell(&mut self) -> String {
-        let text = self.pick(voice(self.nature).map_or(CHAT, |v| v.tell));
+        self.hush();
+        let text = self.say(Topic::Tell, CHAT);
         self.remember(&text);
         text
     }
@@ -368,7 +466,8 @@ impl Messenger {
     /// Tepkiye eşlik eden kısa cümle. Sessiz modda yalnız istenen oyunun sonucu söylenir.
     /// `name`: ilgili simgenin adı. `asked`: kullanıcı menüden istedi.
     pub fn react(&mut self, r: Reaction, name: &str, asked: bool, s: &Settings) -> Option<String> {
-        let (pool, chance, gap) = match r {
+        // Boş havuz: yalnız o an için kendi sözü olan karakter konuşur.
+        let (common, chance, gap): (&'static [&'static str], f64, f64) = match r {
             Reaction::Love => (LOVE, 0.5, TOUCH_GAP),
             Reaction::Poke => (POKE, 0.4, TOUCH_GAP),
             Reaction::Annoyed => (ANNOYED, 1.0, TOUCH_GAP * 0.5),
@@ -379,7 +478,7 @@ impl Messenger {
             Reaction::GameStart => (GAME_START, 1.0, 0.0),
             Reaction::GameOver(0) => (GAME_LOST, 1.0, 0.0),
             Reaction::GameOver(_) => (GAME_WON, 1.0, 0.0),
-            Reaction::Caught => return None,
+            Reaction::Caught => (&[], 0.4, TOUCH_GAP),
             Reaction::Startled => (STARTLED, 0.8, AUTO_GAP),
             Reaction::Curious => (CURIOUS, 0.6, AUTO_GAP),
             Reaction::Hello => (HELLO, 0.7, AUTO_GAP),
@@ -404,8 +503,14 @@ impl Messenger {
             Reaction::Dance => (MUSIC, 1.0, 0.0),
             Reaction::Drill => (GAME_START, 1.0, 0.0),
             Reaction::Doll => (HELLO, 1.0, 0.0),
+            Reaction::DanceEnd | Reaction::DollEnd => (&[], 0.8, 0.0),
+            Reaction::Held => (&[], 0.5, TOUCH_GAP),
+            Reaction::Dropped => (&[], 0.5, TOUCH_GAP * 0.5),
+            Reaction::Rise => (&[], 0.4, AUTO_GAP),
         };
-        let pool = voices::react(self.nature, r).unwrap_or(pool);
+        if common.is_empty() && !self.knows(r) {
+            return None;
+        }
         let now = self.started.elapsed().as_secs_f64().max(self.now);
         // Kullanıcının başlattığı oyunların kuralı ve sonucu sessiz modda da söylenir.
         let result = asked
@@ -432,7 +537,7 @@ impl Messenger {
             return None;
         }
         self.reacted_at = Some(now);
-        let template = self.pick(pool);
+        let template = self.say(Topic::React(r), common);
         self.remember(&template);
         Some(match r {
             Reaction::GameOver(n) | Reaction::BallOver(n) | Reaction::Seen(n) => template.replace("{n}", &n.to_string()),
@@ -462,13 +567,19 @@ impl Messenger {
                 LATE_GREETING
             }
         };
-        self.pick(voice(self.nature).map_or(pool, |v| v.greeting))
+        // Bazen selam yerine saate bakar.
+        if self.unit() < CLOCK_SHARE
+            && let Some(text) = self.about_time(f)
+        {
+            return text;
+        }
+        self.say(Topic::Greeting, pool)
     }
 
     fn urgent(&mut self, f: &Facts) -> Option<String> {
         if f.active_minutes >= BREAK_MINUTES && !self.break_told {
             self.break_told = true;
-            return Some(self.pick(voice(self.nature).map_or(BREAK, |v| v.rest)));
+            return Some(self.say(Topic::Rest, BREAK));
         }
         match f.battery {
             Some((p, false)) if p <= LOW_BATTERY && !self.battery_told => {
@@ -503,7 +614,7 @@ impl Messenger {
         }
         if f.hour < 5 && self.night_told != f.today {
             self.night_told = f.today.clone();
-            return Some(self.pick(NIGHT));
+            return self.about_time(f).or_else(|| Some(self.pick(NIGHT)));
         }
         None
     }
@@ -525,7 +636,7 @@ impl Messenger {
     }
 
     /// Yakında söylenmemiş olanlardan biri; hepsi söylendiyse en eskisi.
-    fn pick(&mut self, pool: &[&str]) -> String {
+    fn pick(&mut self, pool: &[&'static str]) -> String {
         let fresh: Vec<&str> = pool
             .iter()
             .copied()
@@ -588,6 +699,7 @@ mod tests {
     fn facts(hour: u8, active: u32) -> Facts {
         Facts {
             hour,
+            minute: 0,
             today: "2026-12-27".into(),
             battery: None,
             active_minutes: active,
@@ -838,15 +950,71 @@ mod tests {
     fn stern_voice_is_its_own_and_focus_speaks_when_quiet() {
         let mut m = Messenger::new(5);
         m.nature = Nature::Stern;
-        let v = voice(Nature::Stern).unwrap();
+        let v = voices::voice(Nature::Stern).unwrap();
         let s = Settings { quiet: true, ..Default::default() };
-        let f = Facts { hour: 14, today: "2026-12-27".into(), battery: None, active_minutes: 0 };
+        let f = Facts { hour: 14, minute: 0, today: "2026-12-27".into(), battery: None, active_minutes: 0 };
         for _ in 0..40 {
             assert!(v.chat.contains(&m.say_now(&s, &f).as_str()));
             assert!(v.tell.contains(&m.tell().as_str()));
         }
         let text = m.react(Reaction::FocusDone, "", false, &s).unwrap();
         assert!(FOCUS_DONE.contains(&text.as_str()));
+    }
+
+    #[test]
+    fn looks_at_the_clock_and_says_it_right() {
+        let s = settings(6.0);
+        for id in ["chiori", "layla", "nilou", "saber", "skirk"] {
+            for (hour, topic) in [(8, Topic::Morning), (12, Topic::Noon), (15, Topic::Afternoon), (20, Topic::Evening), (3, Topic::Night)] {
+                let mut f = facts(hour, 0);
+                f.minute = 7;
+                let mut m = Messenger::new(u64::from(hour));
+                m.meet(id, Nature::Plain);
+                // Gece sözü günde bir kez ayrıca söylenir.
+                m.night_told = f.today.clone();
+                let got: Vec<_> = (0..60).map(|_| m.say_now(&s, &f)).collect();
+                let time = format!("{hour:02}:07");
+                assert!(got.iter().any(|t| t.contains(&time)), "{id} {hour}: {got:?}");
+                assert!(got.iter().all(|t| !t.contains('{')), "{got:?}");
+                let own = voices::pool(id, Nature::Plain, topic);
+                let others = [Topic::Morning, Topic::Noon, Topic::Afternoon, Topic::Evening, Topic::Night]
+                    .into_iter()
+                    .flat_map(|t| voices::pool(id, Nature::Plain, t))
+                    .filter(|t| !own.contains(t));
+                for t in others {
+                    assert!(!got.iter().any(|g| g == t), "{id} {hour}: {t}");
+                }
+            }
+        }
+        let t: jiff::civil::DateTime = "2026-12-28T09:05".parse().unwrap();
+        assert_eq!(clock_text(t), "28 Aralık 2026 Pazartesi, saat 09:05");
+    }
+
+    #[test]
+    fn a_story_is_told_in_order_and_can_be_cut() {
+        let (s, f) = (settings(6.0), facts(14, 0));
+        let story = &voices::script("layla").unwrap().sequence;
+        let mut m = Messenger::new(2);
+        m.meet("layla", Nature::Drowsy);
+        let told = (0..200).find(|_| m.say_now(&s, &f) == story[0]);
+        assert!(told.is_some());
+        assert_eq!([m.more(), m.more(), m.more()], [Some(story[1].as_str()), Some(story[2].as_str()), None]);
+        assert!((0..400).any(|_| m.say_now(&s, &f) == story[0]));
+        m.meet("skirk", Nature::Stern);
+        assert_eq!(m.more(), None);
+    }
+
+    #[test]
+    fn own_moments_are_silent_for_others() {
+        let mut m = Messenger::new(3);
+        let s = settings(1.5);
+        for r in [Reaction::Held, Reaction::Dropped, Reaction::DanceEnd, Reaction::DollEnd, Reaction::Rise, Reaction::Caught] {
+            assert!(!m.knows(r) && (0..20).all(|_| m.react(r, "", false, &s).is_none()), "{r:?}");
+        }
+        assert_eq!(m.farewell(), None);
+        m.meet("saber", Nature::Stern);
+        assert!(m.farewell().is_some() && m.knows(Reaction::DollEnd) && !m.knows(Reaction::Rise));
+        assert!((0..20).any(|_| m.react(Reaction::DollEnd, "", false, &s).is_some()));
     }
 
     #[test]

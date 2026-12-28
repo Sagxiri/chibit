@@ -197,6 +197,8 @@ impl Effects {
             Reaction::Trained => self.rise(Star, 3),
             Reaction::FocusStart | Reaction::FocusCut | Reaction::Drill => self.pop(Exclaim, 1.2),
             Reaction::Dance => self.rise(Note, 4),
+            Reaction::DanceEnd => self.rise(Heart, 2),
+            Reaction::DollEnd | Reaction::Held | Reaction::Dropped | Reaction::Rise => {}
             Reaction::Doll => self.rise(Heart, 2),
             Reaction::Seen(_) => {
                 self.pop(Exclaim, 1.0);

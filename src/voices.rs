@@ -1,5 +1,11 @@
-//! Huylara özel cümleler. Hepsi bu program için yazıldı; bir oyundan alınmadı.
-//! Burada karşılığı olmayan tepkiler `messages.rs` içindeki ortak havuzu kullanır.
+//! Karakterlere ve huylara özel cümleler. Hepsi bu program için yazıldı; bir oyundan alınmadı.
+//! Karakterin kendi sözleri `replikler.json` içinde, huyların ortak sözleri aşağıda.
+//! İkisinde de karşılığı olmayan tepkiler `messages.rs` içindeki ortak havuzu kullanır.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use serde::Deserialize;
 
 use crate::types::{Nature, Reaction};
 
@@ -28,6 +34,80 @@ pub fn voice(n: Nature) -> Option<&'static Voice> {
 
 pub fn react(n: Nature, r: Reaction) -> Option<Pool> {
     voice(n).and_then(|v| (v.react)(r))
+}
+
+/// `replikler.json` içindeki bir karakter.
+#[derive(Deserialize)]
+pub struct Script {
+    /// Huyunun ortak sözleri de karışır; aynı huydaki iki karakterden yalnız birinde açık.
+    shared: bool,
+    /// Sohbette nasıl konuşacağı.
+    pub style: String,
+    events: HashMap<String, Vec<String>>,
+    /// Arka arkaya söylenen sözler.
+    pub sequence: Vec<String>,
+}
+
+pub fn script(id: &str) -> Option<&'static Script> {
+    static ALL: OnceLock<HashMap<String, Script>> = OnceLock::new();
+    ALL.get_or_init(|| serde_json::from_str(include_str!("replikler.json")).unwrap_or_default()).get(id)
+}
+
+/// Sözün söylendiği an.
+#[derive(Clone, Copy, Debug)]
+pub enum Topic {
+    Greeting,
+    Rest,
+    Chat,
+    Tell,
+    Farewell,
+    Morning,
+    Noon,
+    Afternoon,
+    Evening,
+    Night,
+    React(Reaction),
+}
+
+impl Topic {
+    pub fn at(hour: u8) -> Topic {
+        match hour {
+            5..=10 => Topic::Morning,
+            11..=13 => Topic::Noon,
+            14..=17 => Topic::Afternoon,
+            18..=22 => Topic::Evening,
+            _ => Topic::Night,
+        }
+    }
+
+    /// Dosyadaki adı; tepkinin sayısı ada girmez.
+    fn key(self) -> String {
+        match self {
+            // Hiç yakalanmadı: kullanıcı kazandı.
+            Topic::React(Reaction::GameOver(0)) => "Win".into(),
+            Topic::React(r) => format!("{r:?}").split('(').next().unwrap_or_default().into(),
+            t => format!("{t:?}"),
+        }
+    }
+}
+
+/// Karakterin o anki sözleri: önce kendininkiler, sonra huyununkiler. İkisi de yoksa boş.
+pub fn pool(id: &str, n: Nature, t: Topic) -> Vec<&'static str> {
+    let own = script(id);
+    let mut all: Vec<&'static str> =
+        own.and_then(|s| s.events.get(&t.key())).into_iter().flatten().map(String::as_str).collect();
+    if own.is_none_or(|s| s.shared) {
+        let common = match (t, voice(n)) {
+            (Topic::React(r), _) => react(n, r),
+            (Topic::Greeting, Some(v)) => Some(v.greeting),
+            (Topic::Rest, Some(v)) => Some(v.rest),
+            (Topic::Chat, Some(v)) => Some(v.chat),
+            (Topic::Tell, Some(v)) => Some(v.tell),
+            _ => None,
+        };
+        all.extend(common.unwrap_or_default());
+    }
+    all
 }
 
 // Meraklı terzi: lafını esirgemez, kumaştan anlar.
@@ -371,6 +451,56 @@ const STARGAZER: Voice = Voice {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    const CAST: [(&str, Nature); 5] = [
+        ("chiori", Nature::Curious),
+        ("layla", Nature::Drowsy),
+        ("nilou", Nature::Cheerful),
+        ("saber", Nature::Stern),
+        ("skirk", Nature::Stern),
+    ];
+
+    #[test]
+    fn every_line_of_the_script_can_be_said() {
+        use Reaction::*;
+        let moments = [Topic::Greeting, Topic::Rest, Topic::Chat, Topic::Tell, Topic::Farewell, Topic::Morning];
+        let times = [Topic::Noon, Topic::Afternoon, Topic::Evening, Topic::Night];
+        let reactions = [
+            Love, Poke, Annoyed, Dizzy, Startled, Woken, Curious, Hello, GameStart, Caught, GameOver(0), GameOver(2),
+            Welcome, ChargeOn, ChargeOff, Treat, Sleepy, Inspect, Lift, GoIn, Found, Back, Music, BallStart,
+            BallOver(3), SeekStart, Seen(4), Unseen, Trained, FocusStart, FocusDone, FocusCut, Dance, DanceEnd, Drill,
+            Doll, DollEnd, Held, Dropped, Rise,
+        ];
+        let keys: HashSet<String> =
+            moments.into_iter().chain(times).chain(reactions.map(Topic::React)).map(Topic::key).collect();
+        for (id, _) in CAST {
+            let s = script(id).unwrap();
+            assert_eq!(s.sequence.len(), 3);
+            for (key, lines) in &s.events {
+                assert!(keys.contains(key), "{id}: {key} hiçbir anda söylenmiyor");
+                assert!(!lines.is_empty() && lines.iter().collect::<HashSet<_>>().len() == lines.len(), "{id} {key}");
+                for t in lines {
+                    assert!(t.chars().count() <= 90, "{t}");
+                    let counted = ["GameOver", "BallOver", "Seen"].contains(&key.as_str());
+                    assert!(counted || !t.contains("{n}"), "{id} {key}: {t}");
+                    let named = ["Inspect", "Lift", "GoIn", "Found", "Back"].contains(&key.as_str());
+                    assert!(named || !t.contains("{ad}"), "{id} {key}: {t}");
+                }
+            }
+            for t in times.into_iter().chain([Topic::Morning, Topic::Farewell]) {
+                assert!(!pool(id, Nature::Plain, t).is_empty(), "{id} {t:?}");
+            }
+        }
+        assert!(script("yok").is_none() && pool("yok", Nature::Plain, Topic::Chat).is_empty());
+    }
+
+    #[test]
+    fn the_two_stern_ones_do_not_share_words() {
+        let chat = |id| pool(id, Nature::Stern, Topic::Chat);
+        let (saber, skirk) = (chat("saber"), chat("skirk"));
+        assert!(saber.iter().all(|t| !MENTOR.chat.contains(t)) && MENTOR.chat.iter().all(|t| skirk.contains(t)));
+        assert_ne!(script("saber").unwrap().style, script("skirk").unwrap().style);
+    }
 
     #[test]
     fn each_nature_has_its_own_short_lines() {

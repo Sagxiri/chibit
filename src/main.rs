@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use karakter::audio::Ear;
 use karakter::brain::{self, Brain};
 use karakter::bubble::Bubble;
-use karakter::chat::{Chat, Deed};
+use karakter::chat::{Chat, Deed, Who};
 use karakter::desktop::{self, Desktop, Snapshot};
 use karakter::effects::Effects;
 use karakter::messages::{self, Messenger};
@@ -24,6 +24,8 @@ use karakter::view::{FolderView, Painter, paint_image, paint_rope};
 use karakter::window::{self, Layer, MenuCmd, MenuState, Overlay, PetWindow, UiEvent};
 use karakter::world;
 
+/// Kapanmadan önce veda sözünün ekranda kaldığı süre.
+const FAREWELL: Duration = Duration::from_millis(2200);
 /// Tepsi simgesinin kenarı; Windows ekrana göre küçültür.
 const ICON: i32 = 32;
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);
@@ -184,7 +186,9 @@ fn run() -> Result<(), String> {
     brain.rise = characters[character].rise;
     let mut messenger = Messenger::new(seed ^ 0x9E37_79B9_7F4A_7C15);
 
-    messenger.nature = nature;
+    messenger.meet(&characters[character].id, nature);
+    // Kapanırken son sözü okunsun diye beklediği an.
+    let mut leaving: Option<Instant> = None;
     // Odak veya çay seansının biteceği an.
     let mut focus: Option<Instant> = None;
 
@@ -297,7 +301,9 @@ fn run() -> Result<(), String> {
             }
         }
         if let Some(text) = say {
-            chat.ask(&characters[character].name, nature, world.hour, last_pose.as_ref().map_or("", mood), &text);
+            let c = &characters[character];
+                let who = Who { id: &c.id, name: &c.name, nature };
+                chat.ask(&who, &messages::clock(), last_pose.as_ref().map_or("", mood), &text);
         }
         if let Some(r) = chat.poll() {
             panel.answer(&r.text, r.failed);
@@ -368,6 +374,9 @@ fn run() -> Result<(), String> {
                         bubble.hide();
                         inputs.push(Input::TalkEnd);
                     }
+                    // Tepsi ve açılış ayarı Windows'tan da değişmiş olabilir.
+                    autostart = system::autostart_enabled();
+                    push_menu(&mut panel, &settings, hidden, autostart, &characters, character, inside.is_some());
                     panel.open(at, gap, dpi, area_at(&world, at.0, at.1));
                 }
                 UiEvent::Input(i) => {
@@ -403,6 +412,9 @@ fn run() -> Result<(), String> {
                     if cuts {
                         (say_now, tell, greet) = (false, false, None);
                     }
+                    if cuts {
+                        messenger.hush();
+                    }
                     if cuts && bubble_until.take().is_some() {
                         bubble.hide();
                         inputs.push(Input::TalkEnd);
@@ -421,7 +433,7 @@ fn run() -> Result<(), String> {
                                 nature = c.nature;
                                 brain.set_nature(nature);
                                 motion.temper = nature.temper();
-                                messenger.nature = nature;
+                                messenger.meet(&c.id, nature);
                                 brain.stride = c.stride;
                                 brain.climbs = c.climbs;
                                 brain.dances = c.dances;
@@ -441,6 +453,11 @@ fn run() -> Result<(), String> {
                         MenuCmd::ToggleAutostart => {
                             if system::set_autostart(!autostart).is_ok() {
                                 autostart = !autostart;
+                            }
+                        }
+                        MenuCmd::TogglePin => {
+                            if let Some(on) = system::pinned() {
+                                let _ = system::set_pinned(!on);
                             }
                         }
                         MenuCmd::SayNow | MenuCmd::Tell => {
@@ -495,8 +512,16 @@ fn run() -> Result<(), String> {
                             shout.push(if start { Reaction::FocusStart } else { Reaction::FocusCut });
                         }
                         MenuCmd::Quit => {
-                            desk.finish();
-                            return Ok(());
+                            // Görünüyorsa veda eder; ikinci istekte beklemez.
+                            let bye = (leaving.is_none() && shown && !settings.quiet).then(|| messenger.farewell()).flatten();
+                            let (Some(text), Some(p)) = (bye, last_pose) else {
+                                desk.finish();
+                                return Ok(());
+                            };
+                            let dpi = world::dpi_scale_at(p.x, p.y);
+                            let s = SIZES[usize::from(settings.size.min(2))] * dpi;
+                            bubble_until = Some(open_bubble(&mut bubble, &text, p.x, p.y, s, dpi, &world));
+                            leaving = Some(now + FAREWELL);
                         }
                     }
                     // Kaydedilemezse ayar yalnız bu oturumda geçerli olur.
@@ -505,6 +530,11 @@ fn run() -> Result<(), String> {
                     push_menu(&mut panel, &settings, hidden, autostart, &characters, character, i);
                 }
             }
+        }
+
+        if leaving.is_some_and(|t| now >= t) {
+            desk.finish();
+            return Ok(());
         }
 
         if leave && let Some(i) = inside.take() {
@@ -655,6 +685,15 @@ fn run() -> Result<(), String> {
         }
         // Saklanırken balon yerini ele vermesin.
         let hiding = now >= rule_until && last_pose.is_some_and(|p| p.sink > 0.6);
+        if !shown || hiding {
+            messenger.hush();
+        }
+        // Anlatı sürüyorsa konuşmayı bitirmeden sıradaki söze geçer.
+        if bubble_until.is_some_and(|t| now >= t)
+            && let Some(text) = messenger.more()
+        {
+            bubble_until = Some(open_bubble(&mut bubble, text, px, py, scale, dpi, &world));
+        }
         if bubble_until.is_some_and(|t| now >= t || !shown || hiding) {
             bubble_until = None;
             bubble.hide();
@@ -706,7 +745,7 @@ fn run() -> Result<(), String> {
                     r => r,
                 });
                 // Huyun gösteri sözleri kendi gösterisi olana uymaz.
-                let own = r == Reaction::Doll && characters[character].show.is_some();
+                let own = r == Reaction::Doll && characters[character].show.is_some() && !messenger.knows(r);
                 if bubble_until.is_none()
                     && !own
                     && let Some(text) = messenger.react(
@@ -1290,6 +1329,7 @@ fn menu_state(s: &Settings, hidden: bool, autostart: bool, characters: &[Charact
         hidden,
         size: s.size,
         autostart,
+        pinned: system::pinned(),
         characters: characters.iter().map(|c| c.name.clone()).collect(),
         character,
         touch_icons: s.touch_icons,
