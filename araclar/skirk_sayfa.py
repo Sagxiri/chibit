@@ -703,47 +703,98 @@ def build_talk():
 
 
 # ---------------------------------------------------------------------------
-# SATIR 7: Play (6 kare) — Çift Hiçlik Bıçağı çevirme
+# SATIR 7: Play (6 kare) — Çift Hiçlik Bıçağı + Keskin Çapraz Kesiş Gösterisi
 # ---------------------------------------------------------------------------
 def build_play():
     frames = []
-    for i in range(6):
-        c = IDLE0.copy()
-        # İki elde buz-mavi & koyu lacivert kristal bıçaklar
-        if i == 0:
-            c.line(4, 19, 8, 22, "2")
-            c.put(4, 19, "0")
-            c.line(23, 22, 27, 19, "2")
-            c.put(27, 19, "0")
-        elif i == 1:
-            c.line(3, 14, 8, 20, "2")
-            c.line(4, 14, 8, 19, "0")
-            c.line(23, 20, 28, 14, "2")
-            c.line(23, 19, 27, 14, "0")
-        elif i == 2:
-            # Çapraz parlak hilal kesişi
-            c.line(2, 12, 10, 18, "0")
-            c.line(3, 13, 10, 19, "2")
-            c.line(21, 18, 29, 12, "0")
-            c.line(21, 19, 28, 13, "2")
-            c.sparkle(15, 7, "0", "2")
-            sway_lower_hair(c, 1)
-        elif i == 3:
-            c.line(3, 24, 9, 18, "2")
-            c.put(3, 24, "0")
-            c.line(22, 18, 28, 24, "2")
-            c.put(28, 24, "0")
-            c.blit(["2002"], 14, 16)
-            sway_lower_hair(c, -1)
-        elif i == 4:
-            c.line(5, 16, 9, 21, "8")
-            c.line(22, 21, 26, 16, "8")
-            c.sparkle(5, 15, "0", "2")
-            c.sparkle(26, 15, "0", "2")
-        else:
-            c.put(6, 20, "2")
-            c.put(25, 20, "2")
-        frames.append(c)
+
+    # 0: İki elde kalın kabzalı kristal Hiçlik Bıçağı (koldan kesintisiz bağlı)
+    f0 = IDLE0.copy()
+    sway_lower_hair(f0, -1)
+    # Sol elden dışa-aşağı uzanan kristal bıçak
+    f0.line(8, 20, 3, 24, "5")
+    f0.line(8, 21, 4, 24, "2")
+    f0.line(7, 21, 3, 23, "0")
+    f0.put(8, 20, "I")
+    # Sağ elden dışa-aşağı uzanan kristal bıçak
+    f0.line(23, 20, 28, 24, "5")
+    f0.line(23, 21, 27, 24, "2")
+    f0.line(24, 21, 28, 23, "0")
+    f0.put(23, 20, "I")
+    frames.append(f0)
+
+    # 1: İki kol yana açılır, ikiz bıçaklar yukarı kavisle savrulur (kopuk değil, bileğe bağlı!)
+    f1 = IDLE0.copy()
+    sway_lower_hair(f1, 1)
+    # Sol kol & yukarı açılan kavisli bıçak + hareket izi
+    f1.blit(["..K5", ".5BI", "7B.."], 6, 17)
+    f1.line(7, 17, 2, 11, "V")
+    f1.line(7, 16, 3, 11, "2")
+    f1.line(6, 16, 3, 12, "0")
+    f1.blit(["02", "5."], 2, 10)
+    # Sağ kol & yukarı açılan kavisli bıçak + hareket izi
+    f1.blit(["5K..", "IB5.", "..B7"], 22, 17)
+    f1.line(24, 17, 29, 11, "V")
+    f1.line(24, 16, 28, 11, "2")
+    f1.line(25, 16, 28, 12, "0")
+    f1.blit(["20", ".5"], 28, 10)
+    frames.append(f1)
+
+    # 2: ZİRVE X-KESİŞ! İki bıçak önünde parlak çok katmanlı Hiçlik X-kesişi patlatır!
+    f2 = IDLE0.copy()
+    sway_lower_hair(f2, -1)
+    f2.line(4, 9, 27, 25, "V")
+    f2.line(5, 9, 28, 25, "5")
+    f2.line(4, 10, 27, 26, "2")
+    f2.line(5, 10, 26, 25, "0")
+    f2.line(27, 9, 4, 25, "V")
+    f2.line(26, 9, 3, 25, "5")
+    f2.line(27, 10, 4, 26, "2")
+    f2.line(26, 10, 5, 25, "0")
+    f2.blit([
+        "..0..",
+        ".030.",
+        "03330",
+        ".030.",
+        "..0..",
+    ], 13, 15)
+    frames.append(f2)
+
+    # 3: Çift bıçak dışa geniş yayla savrulup tamamlanır (koldan kesintisiz bıçak + yay izi)
+    f3 = IDLE0.copy()
+    sway_lower_hair(f3, 1)
+    f3.line(8, 20, 2, 17, "5")
+    f3.line(8, 21, 3, 18, "2")
+    f3.line(7, 20, 3, 17, "0")
+    f3.put(8, 20, "I")
+    f3.blit(["20", "52", "L."], 1, 14)
+    f3.line(23, 20, 29, 17, "5")
+    f3.line(23, 21, 28, 18, "2")
+    f3.line(24, 20, 28, 17, "0")
+    f3.put(23, 20, "I")
+    f3.blit(["02", "25", ".L"], 29, 14)
+    f3.put(15, 12, "0")
+    frames.append(f3)
+
+    # 4: Bıçakları soğukkanlılıkla aşağı indirir, buz kıvılcımları süzülür
+    f4 = IDLE0.copy()
+    f4.line(8, 20, 4, 24, "8")
+    f4.line(8, 21, 5, 24, "2")
+    f4.put(8, 20, "I")
+    f4.line(23, 20, 27, 24, "8")
+    f4.line(23, 21, 26, 24, "2")
+    f4.put(23, 20, "I")
+    f4.put(4, 17, "0")
+    f4.put(27, 17, "0")
+    frames.append(f4)
+
+    # 5: Bıçaklar ince parıltılara dağılır, vakur bekleyişe dönüş
+    f5 = IDLE0.copy()
+    f5.put(6, 22, "2")
+    f5.put(25, 22, "2")
+    f5.put(7, 25, "8")
+    f5.put(24, 25, "8")
+    frames.append(f5)
     return frames
 
 
@@ -931,89 +982,188 @@ def build_doll():
 
 
 # ---------------------------------------------------------------------------
-# SATIR 11: Dash (8 kare) — Keskin Hiçlik Kılıcı Hamlesi (sağa)
+# SATIR 11: Dash (8 kare) — Çift Vuruşlu Hiçlik Kılıcı Kombo Hamlesi (sağa)
+# Idle[0] ile birebir aynı boyda (oy=2..3, y=31 tam bacak), 2 farklı kavisli
+# çok katmanlı Hiçlik Hilal Kesişi (aşağı iniş + ters yukarı kesiş)!
 # ---------------------------------------------------------------------------
-def build_dash():
-    frames = []
-    # 0-1: Alçak hazırlık + kılıç çağırımı
-    for step in range(2):
-        c = Canvas()
-        c.blit(["..A46444", ".A646446", "A699C646", "A19A.A6."], 2, 16 + step)
+def _dash_body(c, ox, oy, stance="lunge"):
+    """Idle ile aynı boyda 3/4 sağa dönük savaş duruşu gövdesi."""
+    # Arkaya yatay savrulan uzun gümüş saç
+    c.blit([
+        "A334464446..",
+        "A44644466C..",
+        ".A6464466C..",
+        "..A69C646...",
+        "...A9A......",
+    ], max(0, ox - 2), oy + 12)
+    # Tam boy gövde (y=oy+12..oy+29 -> y=31 zemin!)
+    c.blit([
+        "..AC7997B..",   # +12 (boyun)
+        ".A6C3IJ34C.",   # +13
+        ".A64377346A",   # +14
+        "A464344346A",   # +15
+        "A6KK3JJ3K6A",   # +16
+        "A6CB4II45KA",   # +17
+        "A6BB4584BKA",   # +18
+        "A6763IJ367A",   # +19
+        "A699652556A",   # +20
+    ], ox + 6, oy + 12)
+    if stance == "crouch":
         c.blit([
-            "..AC7997B..",
-            ".A6C3IJ34C.",
-            ".A64377346A",
-            "A6KK3JJ3K6A",
-            "A6CB4II45KA",
-            "A6763IJ367A",
-            "A699652556A",
+            "..9LLL.LLL9",
+            "..BBB...BBB",
+            ".779.....779",
+            ".A8.......A8",
+            "979......979",
+        ], ox + 6, oy + 21)
+    elif stance == "lunge":
+        c.blit([
+            "..9LLL..LL9.",
+            ".BBB.....BBB",
+            "779.......79",
+            "A8........A8",
+            "97........97",
+        ], ox + 6, oy + 21)
+    else:
+        c.blit([
             "..9LLL.LLL9",
             "..BBB...BBB",
             "..779...779",
+            "..A7.....A7",
             "..A8.....A8",
             ".979....979",
-        ], 9, 15 + step)
-        draw_head_r(c, ox=1, oy=3 + step, eyes="open")
-        c.line(20, 20 + step, 27, 17 + step, "2")
-        c.put(27, 17 + step, "0")
-        if step == 1:
-            c.sparkle(27, 17, "0", "2")
-        frames.append(c)
+        ], ox + 6, oy + 21)
+    draw_head_r(c, ox=ox, oy=oy, eyes="open")
 
-    # 2-4: İleri keskin hamle & camgöbeği hilal kesişi
-    for step in range(3):
-        c = Canvas()
-        dx = 2 + step
-        # Arkaya düz uzanan gümüş saç
-        c.blit([
-            "A334464446..",
-            "A44644466C..",
-            ".A6464466C..",
-            "..A69C646...",
-        ], 0, 14)
-        c.blit([
-            "..AC7997B..",
-            ".A6C3IJ34C.",
-            ".A64377346A",
-            "A6KK3JJ3K6A",
-            "A6CB4II45KA",
-            "A6763IJ367A",
-            "..9LLL..LL9",
-            "..BBB....BB",
-            ".779.....79",
-            "A8.......A8",
-            "97.......97",
-        ], 9 + min(dx, 3), 15)
-        draw_head_r(c, ox=2 + min(dx, 3), oy=3, eyes="open")
-        # Parlak camgöbeği & kobalt hilal kesişi (x=22..31)
-        if step == 0:
-            c.line(23, 12, 29, 18, "0")
-            c.line(22, 13, 28, 19, "2")
-            c.line(24, 24, 29, 18, "2")
-        elif step == 1:
-            c.line(24, 9, 31, 17, "0")
-            c.line(23, 10, 30, 18, "2")
-            c.line(22, 11, 29, 19, "5")
-            c.line(24, 26, 31, 17, "0")
-            c.line(23, 25, 30, 18, "2")
-        else:
-            c.line(26, 11, 31, 18, "2")
-            c.line(26, 25, 31, 18, "8")
-            c.sparkle(30, 16, "0", "2")
-        frames.append(c)
 
-    # 5-6: Kontrollü duruş & dağılan buz kıvılcımları
-    for step in range(2):
-        c = IDLE0.copy()
-        sway_lower_hair(c, -1 if step == 0 else 0)
-        if step == 0:
-            c.line(24, 18, 29, 24, "2")
-            c.put(29, 24, "0")
-            c.put(27, 13, "2")
-        else:
-            c.put(26, 19, "2")
-            c.put(28, 22, "8")
-        frames.append(c)
+def build_dash():
+    frames = []
+
+    # 0: Alçak kılıç çekme hazırlığı (oy=3) — kalın Hiçlik Kılıcı geride enerji topluyor
+    f0 = Canvas()
+    _dash_body(f0, ox=1, oy=3, stance="crouch")
+    f0.line(10, 20, 2, 25, "V")
+    f0.line(10, 21, 3, 25, "5")
+    f0.line(9, 21, 2, 24, "2")
+    f0.line(9, 20, 3, 24, "0")
+    f0.put(10, 20, "I")
+    f0.sparkle(2, 24, "3", "2")
+    frames.append(f0)
+
+    # 1: Kılıcı başının üstüne keskinçe kaldırır — parlak kristal kılıç doğrudan yukarı-sağa uzanır!
+    f1 = Canvas()
+    _dash_body(f1, ox=1, oy=2, stance="lunge")
+    f1.line(18, 17, 27, 6, "V")
+    f1.line(19, 17, 28, 7, "5")
+    f1.line(18, 16, 27, 5, "2")
+    f1.line(19, 16, 27, 6, "0")
+    f1.line(20, 15, 26, 7, "3")
+    f1.put(17, 17, "I")
+    f1.put(18, 18, "J")
+    f1.sparkle(27, 6, "3", "2")
+    frames.append(f1)
+
+    # 2: ZİRVE 1. VURUŞ — DEV ÇOK KATMANLI AŞAĞI HİÇLİK HİLAL KESİŞİ!
+    f2 = Canvas()
+    _dash_body(f2, ox=2, oy=2, stance="lunge")
+    crescent1 = [
+        "...202.........",  # y=4
+        "....5202.......",  # 5
+        ".....V5202.....",  # 6
+        "......LV5202...",  # 7
+        ".......LV5200..",  # 8
+        "........LV5230.",  # 9
+        ".........V52302",  # 10
+        ".........V52330",  # 11
+        "..........52330",  # 12
+        "..........52330",  # 13
+        "..........52330",  # 14
+        "..........52330",  # 15
+        ".........V52330",  # 16
+        ".........V52302",  # 17
+        "........LV5230.",  # 18
+        ".......LV5200..",  # 19
+        "......LV5202...",  # 20
+        ".....V5202.....",  # 21
+        "....5202.......",  # 22
+        "...202.........",  # 23
+        "..2............",  # 24
+    ]
+    f2.blit(crescent1, 17, 4)
+    f2.put(19, 19, "I")
+    f2.line(20, 19, 28, 22, "0")
+    frames.append(f2)
+
+    # 3: Kesiş ileri fırlayıp uzayı çatlatır (parçalanan hiçlik kıvılcımları)
+    f3 = Canvas()
+    _dash_body(f3, ox=3, oy=2, stance="lunge")
+    shatter = [
+        "....02.........",  # 5
+        ".....25........",  # 6
+        "......V520.....",  # 7
+        ".......LV520...",  # 8
+        "........V5202..",  # 9
+        ".........V5230.",  # 10
+        "........2V52302",  # 11
+        ".........V52302",  # 12
+        "........0.52302",  # 13
+        ".........V52302",  # 14
+        "........2V52302",  # 15
+        ".........V5230.",  # 16
+        "........V5202..",  # 17
+        ".......LV520...",  # 18
+        "......V520.....",  # 19
+        ".....25........",  # 20
+        "....02.........",  # 21
+    ]
+    f3.blit(shatter, 17, 5)
+    f3.sparkle(29, 13, "3", "2")
+    frames.append(f3)
+
+    # 4: ZİRVE 2. VURUŞ — KAVİSLİ TERS YUKARI YAY KESİŞİ (Akıcı Çift Kombo!)
+    f4 = Canvas()
+    _dash_body(f4, ox=3, oy=2, stance="stand")
+    crescent2 = [
+        ".........20302.",  # y=5
+        ".......5203302.",  # 6
+        ".....LV523302..",  # 7
+        "....LV52302....",  # 8
+        "...V52302......",  # 9
+        "..V5202........",  # 10
+        "..520..........",  # 11
+        ".202...........",  # 12
+        ".2.............",  # 13
+    ]
+    f4.blit(crescent2, 17, 5)
+    # Alttan yukarıya kavisli mor-camgöbeği takip izi
+    f4.line(18, 25, 29, 8, "V")
+    f4.line(19, 25, 30, 9, "L")
+    f4.line(19, 24, 30, 8, "2")
+    f4.line(20, 23, 29, 9, "0")
+    f4.sparkle(29, 7, "3", "2")
+    frames.append(f4)
+
+    # 5: Soğukkanlı bitiriş duruşu — kılıç aşağı-sağa sabit, ucundan buz kıvılcımları süzülür
+    f5 = IDLE0.copy()
+    sway_lower_hair(f5, -1)
+    f5.line(22, 19, 29, 26, "V")
+    f5.line(23, 19, 30, 26, "5")
+    f5.line(22, 20, 29, 27, "2")
+    f5.line(23, 20, 29, 26, "0")
+    f5.put(22, 19, "I")
+    f5.sparkle(29, 26, "3", "2")
+    f5.put(28, 11, "2")
+    f5.put(26, 14, "K")
+    frames.append(f5)
+
+    # 6: Kılıç ince camgöbeği parçacıklara dağılır
+    f6 = IDLE0.copy()
+    f6.put(24, 21, "0")
+    f6.put(26, 23, "2")
+    f6.put(28, 25, "8")
+    f6.put(25, 18, "K")
+    f6.put(29, 20, "2")
+    frames.append(f6)
 
     # 7: Dingin temel duruşa dönüş
     frames.append(IDLE0.copy())

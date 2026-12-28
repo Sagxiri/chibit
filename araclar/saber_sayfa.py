@@ -13,8 +13,8 @@ hücre 192x208, ayak hizası y=203, mantıksal 32x32 tuval, ZOOM=6):
   8  Think      (6)  - Çenede el, yana düşünceli bakış ve kıpırdayan ahoge
   9  Doll      (16)  - 9-10. satırlar: Tam yemek yeme animasyonu (çörek çıkarma, ısırma, şiş yanakla çiğneme, bitirme)
  11  Dash       (8)  - Excalibur altın kılıç hamlesi ve parlak altın ışık hilali
- 12  ClimbRight (8)  - Sağdaki ipe el üstüne el tırmanma (ip x=24..25)
- 13  ClimbLeft  (8)  - Soldaki ipe el üstüne el tırmanma (ayna, ip x=6..7)
+ 12  ClimbRight (8)  - Excalibur Rüzgâr Girdabı (Invisible Air) uçuşu (sağa 3/4): kalkış 0-1, süzülüş 2-5, iniş 6-7
+ 13  ClimbLeft  (8)  - Excalibur Rüzgâr Girdabı uçuşu (sola 3/4 ayna)
 
 Kullanım:
   python araclar/saber_sayfa.py [--preview <klasör>]
@@ -70,12 +70,14 @@ PAL = {
     # Altın şerit & Excalibur parıltısı
     "g": (226, 176, 66, 255),   # etek/zırh altın şerit
     "d": (158, 106, 38, 255),   # koyu altın gölge
-    # Yemek yeme & ifade vurguları (kızarmış altın çörek / açık ağız / altın parıltı)
+    # Yemek yeme, kılıç & Invisible Air rüzgâr uçuşu vurguları
     "k": hx("#fff2c2"),         # sıcak çörek içi (krem)
     "K": hx("#cc7628"),         # kızarmış iştah açıcı çörek kabuğu
     "r": hx("#7a3c12"),         # çörek dış konturu (beyaz kürk üstünde net okunur!)
     "M": hx("#c4545c"),         # şirin açık ağız (ısırırken)
     "L": hx("#fffce0"),         # Excalibur parlak altın ışık çekirdeği
+    "v": hx("#2ec878"),         # Invisible Air rüzgâr zümrüdü
+    "V": hx("#b8ffda"),         # parlak rüzgâr beyaz-yeşil parıltı
 }
 
 # Onaylı Saber v2 temel duruş karesi (Idle[0]) — tek piksel değiştirilmeden korunur!
@@ -274,8 +276,8 @@ def set_eyes(c, mode="open", dx=0, dy=0):
 # Topuz ve mavi kurdele arkada (solda), parlak zümrüt gözler & ahoge sağa bakar!
 # ---------------------------------------------------------------------------
 HEAD_R = [
-    "...........yHYYy................",  # 00: geriye kıvrılan altın ahoge
-    "..........yY...y................",  # 01
+    ".........yHYYy..................",  # 00: açık kıvrımlı geriye süzülen altın ahoge
+    "........yY....y.................",  # 01: solda açık ince uç, ortada kök
     "..........yYYYYYYy..............",  # 02: tepe
     "......yy.yYHHHHHHYo.............",  # 03: arkada yuvarlak altın topuz + kubbe
     ".....yYYoYYHHHHHHYYo............",  # 04
@@ -295,9 +297,9 @@ def draw_head_r(c, ox=0, oy=0, ahoge_shift=0):
     c.blit(HEAD_R, ox, oy)
     if ahoge_shift != 0:
         for y in (0, 1):
-            for x in range(8, 19):
+            for x in range(7, 19):
                 c.clear(x + ox, y + oy)
-        c.blit(["...yHYYy..", "..yY...y.."], 8 + ox + ahoge_shift, oy)
+        c.blit(["..yHYYy..", ".yY....y."], 7 + ox + ahoge_shift, oy)
 
 
 # ---------------------------------------------------------------------------
@@ -783,50 +785,152 @@ def build_dash():
 
 
 # ---------------------------------------------------------------------------
-# SATIR 12 & 13: ClimbRight & ClimbLeft (8'er kare) — İpe el üstüne el tırmanma
+# SATIR 12 & 13: ClimbRight & ClimbLeft (8'er kare)
+# Saber'a özgün Excalibur + Invisible Air (Rüzgâr Kralı Girdabı) Uçuşu!
+#   0-1: Excalibur'u çekip ayak altında zümrüt-altın rüzgâr girdabıyla havalanma
+#   2-5: 4 karelik pürüzsüz rüzgâr girdabı süzülüş döngüsü (parlayan Excalibur + dönen rüzgâr akımları)
+#   6-7: Kontrollü alçalış ve şövalye inişi
 # ---------------------------------------------------------------------------
 def build_climb_right():
     frames = []
-    # İp x=24..25 hizasında (engine HAND=54 -> x~25). 8 karelik el üstüne el döngüsü!
-    phases = [
-        (0,  0, 1),  # 0: üst el yukarı uzanır
-        (-1, 1, 2),  # 1: yukarı çekiş
-        (-1, 2, 1),  # 2: diz yukarı çekilir
-        (0,  1, 0),  # 3: alt el kavrar
-        (0,  0, -1), # 4: ikinci el yukarı uzanır
-        (-1, -1, 0), # 5: çekiş
-        (-1, -2, 1), # 6: öbür diz çekilir
-        (0,  -1, 0), # 7: geçiş
+    # (bob, stage, vortex_phase)
+    # stage: 'prep' | 'launch' | 'fly' | 'land_hi' | 'land'
+    specs = [
+        (0,  "prep",    0),  # 0: hazırlık — Excalibur parlar, rüzgâr halkası oluşur
+        (-2, "launch",  1),  # 1: havalanma — zümrüt-altın girdap patlar
+        (-3, "fly",     0),  # 2: uçuş döngüsü 1
+        (-4, "fly",     1),  # 3: uçuş döngüsü 2 (zirve)
+        (-3, "fly",     2),  # 4: uçuş döngüsü 3
+        (-2, "fly",     3),  # 5: uçuş döngüsü 4
+        (-1, "land_hi", 2),  # 6: kontrollü alçalış
+        (0,  "land",    3),  # 7: sağlam şövalye inişi (y=31)
     ]
-    for bob, reach, leg in phases:
+
+    for bob, stage, vp in specs:
         c = Canvas()
-        # Gövde sağdaki ipe (x=24..25) dönük 3/4
+
+        # 1) Arka rüzgâr akımı (uçuş ve havalanmada soldan sağa sarmal rüzgâr şeritleri)
+        if stage in ("launch", "fly"):
+            wy = 22 + bob
+            if vp % 2 == 0:
+                c.line(1, wy + 2, 11, wy - 1, "v")
+                c.line(2, wy + 1, 10, wy - 1, "V")
+                c.line(3, wy + 5, 15, wy + 3, "g")
+                c.line(4, wy + 4, 13, wy + 3, "L")
+            else:
+                c.line(1, wy + 3, 12, wy, "v")
+                c.line(2, wy + 2, 11, wy, "V")
+                c.line(3, wy + 6, 15, wy + 3, "g")
+                c.line(4, wy + 5, 13, wy + 4, "v")
+
+        # 2) Tam boy 13 satırlı kabarık kürklü kış gövdesi (etek-çizme kopukluğu SIFIR!)
+        body_y = 15 + bob
         c.blit([
-            ".....mWWWbNNbWWWm.....",
-            "....mWbbNbNbNbbbWm....",
-            "...mNbbNbbNNbbNbbNm...",
-            "...aDbNbbNAAbNbbNDa...",
-            "...aDWwWWwAAwWWwWDa...",
-            "....aADdgBBBBgdDAa....",
-            "...mDabNgBbbBgNbaDm...",
-            "..mWWWWwWgNbbNgWwWWWWm",
-            "..mmwwWWwccccwWWwwmm..",
-        ], 2, 16 + bob)
+            "......mWWWbNNbWWWm......",  # +0
+            ".....mWbbNbNbNbbbWm.....",  # +1
+            "....mNbbNbbNNbbNbbNm....",  # +2
+            "....aDbNbbNAAbNbbNDa....",  # +3
+            "....aDWwWWwAAwWWwWDa....",  # +4
+            ".....DaWmWgbbgWmWaD.....",  # +5
+            ".....aADdgBBBBgdDAa.....",  # +6
+            ".....DAadgBbbBgdaAD.....",  # +7
+            "....mDabNgBbbBgNbaDm....",  # +8
+            "...mWWNbbgBbbBgbbNWWm...",  # +9
+            "..mWWWWwWgNbbNgWwWWWWm..",  # +10
+            "..mWWWWWcWwwwwWcWWWWWm..",  # +11
+            "...mmwwWWwccccwWWwwmm...",  # +12 (y=27+bob -> hemen altına botlar oturur!)
+        ], 2, body_y)
 
-        # İpe uzanan zırhlı eller (x=22..25)
-        top_hand_y = 14 + bob - (2 if reach > 0 else 0)
-        bot_hand_y = 18 + bob + (2 if reach < 0 else 0)
-        c.blit(["aAA", "DaD"], 22, top_hand_y)
-        c.blit(["aAA", "DaD"], 21, bot_hand_y)
+        # 3) Eteğe tam bitişik şövalye çizmeleri (y=28+bob..31+bob!)
+        if stage == "fly":
+            c.blit(["DAa", "DDa"], 9, body_y + 13)
+            c.blit(["aAD", "aDD"], 15, body_y + 12)
+        elif stage in ("launch", "land_hi"):
+            c.blit(["DAa", "DAa", "DDa"], 10, min(29, body_y + 13))
+            c.blit(["aAD", "aAD", "aDD"], 15, min(29, body_y + 13))
+        else:
+            c.blit(["mDa", "DAa", "DAa", "DDa"], 10, 28)
+            c.blit(["aDm", "aAD", "aAD", "aDD"], 15, 28)
 
-        # Tırmanan bacaklar
-        ly1 = 26 + bob - (1 if leg > 0 else 0)
-        ly2 = 26 + bob + (1 if leg < 0 else 0)
-        c.blit(["DAa", "DAa", "DDa"], 16, min(29, ly1))
-        c.blit(["aAD", "aAD", "aDD"], 11, min(29, ly2))
+        # 4) 3/4 sağa dönük onaylı Saber v2 başı (açık kıvrımlı ahoge)
+        draw_head_r(c, ox=1, oy=1 + bob, ahoge_shift=-1 if stage in ("launch", "fly") else 0)
 
-        # 3/4 sağa dönük Saber v2 başı
-        draw_head_r(c, ox=2, oy=2 + bob, ahoge_shift=-1 if bob < 0 else 0)
+        # 5) Sağ elde açık ve koyu zeminde net okunan altın-zümrüt EXCALIBUR!
+        if stage in ("launch", "fly"):
+            c.put(20, 19 + bob, "N")
+            c.put(21, 19 + bob, "g")
+            c.put(20, 20 + bob, "b")
+            # Koyu altın alt kenar + parlak altın/beyaz çekirdek + zümrüt rüzgâr sarmalı
+            c.line(21, 19 + bob, 29, 12 + bob, "d")
+            c.line(21, 18 + bob, 29, 11 + bob, "g")
+            c.line(22, 17 + bob, 28, 11 + bob, "L")
+            if vp in (0, 2):
+                c.put(24, 14 + bob, "v")
+                c.put(26, 13 + bob, "V")
+                c.put(27, 15 + bob, "v")
+                c.sparkle(29, 11 + bob, "L", "v")
+            else:
+                c.put(23, 15 + bob, "v")
+                c.put(26, 12 + bob, "v")
+                c.put(27, 14 + bob, "V")
+                c.sparkle(29, 11 + bob, "L", "g")
+        elif stage == "prep":
+            c.put(20, 20, "N")
+            c.put(21, 20, "g")
+            c.line(21, 20, 28, 15, "d")
+            c.line(21, 19, 28, 14, "g")
+            c.line(22, 18, 27, 14, "L")
+            c.sparkle(28, 14, "L", "v")
+        elif stage == "land_hi":
+            c.put(20, 19 + bob, "N")
+            c.line(21, 20 + bob, 28, 23 + bob, "d")
+            c.line(21, 19 + bob, 28, 22 + bob, "g")
+            c.line(22, 19 + bob, 27, 21 + bob, "L")
+        else:
+            c.put(20, 20, "N")
+            c.line(21, 21, 27, 26, "d")
+            c.line(21, 20, 27, 25, "g")
+            c.line(22, 20, 26, 24, "L")
+
+        # 6) Ayak altında dönen zümrüt-altın Rüzgâr Kralı girdabı (y=28..31)
+        if stage == "prep":
+            c.blit(["..vVLLVv.."], 9, 30)
+            c.blit([".gvvVVvvg."], 9, 31)
+        elif stage == "launch":
+            c.blit(["..vVLLVv.."], 9, 29)
+            c.blit([".gvvVVvvg."], 9, 31)
+        elif stage == "fly":
+            ry = min(29, 29 + bob)
+            if vp == 0:
+                c.blit(["..vVLLVVv.."], 8, ry)
+                c.blit(["...gvvVg..."], 8, min(31, ry + 2))
+                c.put(5, ry - 2, "v")
+                c.put(23, ry, "g")
+            elif vp == 1:
+                c.blit([".vVVLLVVv.."], 7, ry)
+                c.blit(["..gvVVvg..."], 8, min(31, ry + 2))
+                c.put(4, ry - 1, "v")
+                c.put(24, ry - 1, "g")
+            elif vp == 2:
+                c.blit(["..vVLLVVv.."], 9, ry)
+                c.blit(["..gVvvVg..."], 8, min(31, ry + 2))
+                c.put(6, ry + 1, "g")
+                c.put(22, ry - 2, "v")
+            else:
+                c.blit([".gVVLLVVg.."], 8, ry)
+                c.blit(["...vVVv...."], 8, min(31, ry + 2))
+                c.put(5, ry, "g")
+                c.put(23, ry, "v")
+        elif stage == "land_hi":
+            c.blit(["..vVLLVv.."], 9, 31)
+            c.put(6, 28, "v")
+            c.put(23, 28, "g")
+        else:
+            c.put(7, 31, "v")
+            c.put(8, 30, "V")
+            c.put(22, 30, "g")
+            c.put(23, 31, "v")
+
         frames.append(c)
     return frames
 
@@ -888,7 +992,7 @@ def export_sheet(rows, out_dir):
         "greeting": "Benim ustam sen misin?",
         "spritesheetPath": "spritesheet.png",
         "license": "unspecified",
-        "rise": "rope",
+        "rise": "glide",
         "climb": True,
     }
     (out_dir / "pet.json").write_text(
