@@ -38,7 +38,7 @@ use super::*;
 /// Pencere kimliği.
 pub type Id = HWND;
 
-const CLASS: PCWSTR = w!("MasaustuKarakterV2Pencere");
+const CLASS: PCWSTR = w!("ChibitPencere");
 const WM_TRAY: u32 = WM_APP + 1;
 /// Menü komutunu menüyü açmadan verir (deneme betikleri için); wparam: komut numarası.
 const WM_COMMAND_ID: u32 = WM_APP + 2;
@@ -94,7 +94,7 @@ impl PetWindow {
             let hwnd = CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
                 CLASS,
-                w!("Masaüstü karakteri"),
+                w!("Chibit"),
                 WS_POPUP,
                 0,
                 0,
@@ -110,12 +110,12 @@ impl PetWindow {
             let state = Box::into_raw(Box::new(State {
                 taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")),
                 icon: Cell::new(HICON::default()),
-                tip: RefCell::new("Masaüstü karakteri".into()),
+                tip: RefCell::new("Chibit".into()),
                 shared: RefCell::new(Shared::default()),
             }));
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
             // Gezgin henüz hazır değilse TaskbarCreated gelince eklenir.
-            add_tray(hwnd, HICON::default(), "Masaüstü karakteri");
+            add_tray(hwnd, HICON::default(), "Chibit");
 
             Ok(PetWindow {
                 hwnd,
@@ -271,7 +271,7 @@ pub struct Overlay {
     shown: bool,
 }
 
-const LAYER_CLASS: PCWSTR = w!("MasaustuKarakterV2Katman");
+const LAYER_CLASS: PCWSTR = w!("ChibitKatman");
 
 unsafe extern "system" fn layer_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if msg == WM_MOUSEACTIVATE {

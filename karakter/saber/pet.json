@@ -6,5 +6,8 @@
   "spritesheetPath": "spritesheet.png",
   "license": "unspecified",
   "rise": "glide",
+  "trail": ["#f6d25c", "#3fb87a"],
+  "show": "Yemek ye",
+  "showing": "Yemek yiyor",
   "climb": true
 }

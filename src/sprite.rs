@@ -155,6 +155,18 @@ pub struct Character {
     pub rise: Rise,
     /// `"greeting"`: menüden seçilince söylediği söz.
     pub greeting: Option<String>,
+    /// `"show"`: 10-11. satırlardaki gösterinin menüdeki adı.
+    pub show: Option<String>,
+    /// `"showing"`: gösteri sürerken menüde yazan durum.
+    pub showing: Option<String>,
+    /// `"trail"`: uçarken bıraktığı izin iki rengi, `"#rrggbb"`.
+    pub trail: Option<[[u8; 3]; 2]>,
+}
+
+fn color(text: &str) -> Option<[u8; 3]> {
+    let hex = text.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    let n = u32::from_str_radix(hex, 16).ok()?;
+    Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
 }
 
 /// Karakter dosyasından gelen, ekranda gösterilecek kısa metin.
@@ -179,12 +191,15 @@ pub fn list(root: &Path) -> Vec<Character> {
             let climbs = value.get("climb").and_then(|v| v.as_bool()) == Some(true);
             let dances = value.get("dance").and_then(|v| v.as_bool()) == Some(true);
             let rise = Rise::parse(value.get("rise").and_then(|v| v.as_str()));
-            let greeting = value
-                .get("greeting")
-                .and_then(|v| v.as_str())
-                .map(|t| plain(t.trim(), 120))
-                .filter(|t| !t.is_empty());
-            Some(Character { id, name, nature, stride, climbs, dances, rise, greeting })
+            let text = |key: &str, max| {
+                value.get(key).and_then(|v| v.as_str()).map(|t| plain(t.trim(), max)).filter(|t| !t.is_empty())
+            };
+            let (greeting, show, showing) = (text("greeting", 120), text("show", 14), text("showing", 40));
+            let trail = value.get("trail").and_then(|v| v.as_array()).and_then(|v| match v.as_slice() {
+                [a, b] => Some([color(a.as_str()?)?, color(b.as_str()?)?]),
+                _ => None,
+            });
+            Some(Character { id, name, nature, stride, climbs, dances, rise, greeting, show, showing, trail })
         })
         .collect();
     found.sort_by(|a, b| a.name.cmp(&b.name));
@@ -449,6 +464,25 @@ mod tests {
         }
         let got: Vec<_> = list(&d).into_iter().map(|c| c.greeting).collect();
         assert_eq!(got, [Some("Selam!".into()), None, None, Some("a".repeat(120))]);
+    }
+
+    #[test]
+    fn reads_the_show_and_the_trail() {
+        let d = temp("gosteri");
+        for (id, json) in [
+            ("a", r##"{"show":"Yemek ye","showing":"Yemek yiyor","trail":["#F6d25c","#3fb87a"]}"##),
+            ("b", r##"{"show":"On dört harften uzun","trail":["#fff","#3fb87a"]}"##),
+            ("c", r##"{"show":7,"trail":["#3fb87a"]}"##),
+            ("d", r##"{"trail":["#+12345","#3fb87a"]}"##),
+        ] {
+            fs::create_dir_all(d.join(id)).unwrap();
+            fs::write(d.join(id).join("pet.json"), json).unwrap();
+        }
+        let c = list(&d);
+        assert_eq!((c[0].show.as_deref(), c[0].showing.as_deref()), (Some("Yemek ye"), Some("Yemek yiyor")));
+        assert_eq!(c[0].trail, Some([[246, 210, 92], [63, 184, 122]]));
+        assert_eq!(c[1].show.as_ref().unwrap().chars().count(), 14);
+        assert!(c[1..].iter().all(|c| c.trail.is_none()) && c[2].show.is_none());
     }
 
     #[test]

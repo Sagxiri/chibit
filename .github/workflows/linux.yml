@@ -32,7 +32,7 @@ jobs:
         run: cargo build --release --features paket --target "$CARGO_TARGET"
       - name: Ekranda dene
         if: ${{ !cancelled() }}
-        run: /usr/bin/python3 araclar/linux_dene.py "target/$CARGO_TARGET/release/masaustu-karakter" resimler
+        run: /usr/bin/python3 araclar/linux_dene.py "target/$CARGO_TARGET/release/chibit" resimler
       - uses: actions/upload-artifact@v4
         if: always()
         with:

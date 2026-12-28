@@ -158,7 +158,7 @@ fn parse(raw: &str) -> (String, Option<Deed>) {
 fn run(system: &str, prompt: &str) -> Result<String, String> {
     let exe = exe().ok_or("Claude Code bu bilgisayarda bulunamadı. Claude uygulamasını bir kez aç, sonra yeniden yaz.")?;
     // Boş klasörde çalışır; hiçbir projenin ayarı veya notu karışmaz.
-    let dir = std::env::temp_dir().join("masaustu-karakter-sohbet");
+    let dir = std::env::temp_dir().join("chibit-sohbet");
     std::fs::create_dir_all(&dir).map_err(|e| format!("Sohbet klasörü açılamadı: {e}"))?;
     let mut cmd = Command::new(exe);
     cmd.current_dir(dir)

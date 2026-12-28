@@ -7,11 +7,11 @@
 3. Depoyu indir ve derle. Doğru Rust sürümü ilk derlemede kendiliğinden iner.
 
 ```powershell
-git clone https://github.com/Sagxiri/masaustu-karakter-v2.git
-cd masaustu-karakter-v2
+git clone https://github.com/Sagxiri/chibit.git
+cd chibit
 cargo test
 cargo build --release
-Copy-Item target/x86_64-pc-windows-gnullvm/release/masaustu-karakter.exe .
+Copy-Item target/x86_64-pc-windows-gnullvm/release/chibit.exe .
 ```
 
 Açmadan önce tepsideki eski kopyayı "Tamamen kapat" ile kapat; program tek kopya çalışır.
@@ -50,6 +50,8 @@ Deneme kipi: `KARAKTER_DENEME=<dosya>` ile açılırsa simgeleri hep görünür 
 - 15-17. satırlar 24 karelik dans: `"dance": true`.
 - Zıplama karesi yoksa `"jump": "run"` yürüme karelerini kullanır.
 - `"greeting"` isteğe bağlıdır: menüden seçilince söylediği söz, en çok 120 harf.
+- `"show"` ve `"showing"` isteğe bağlıdır: 10-11. satırlardaki gösterinin menüdeki düğme adı (en çok 14 harf) ve sürerken yazan durum.
+- `"trail"` isteğe bağlıdır: `"rise": "glide"` olan karakterin uçuş izi, iki renk: `["#rrggbb", "#rrggbb"]`.
 
 `python -I araclar/tek_resim.py <resim> karakter/<klasör> <ad>` saydam tek bir resmi pakete çevirir; kol ve bacak oynamaz.
 
@@ -107,7 +109,7 @@ Saatin yanındaki simgeye sol tık karakteri açıp kapatır (çift tık tek say
 Monitör bilgisi 1,5 saniye bellekte tutulur, simge resimleri yalnız gerekince okunur. Gizliyken ve tam ekranda çizim durur.
 
 ## Paketleme
-`araclar/paketle.ps1` Windows'ta iki paketi de hazırlar: `paket/MasaustuKarakter.exe` ve `paket/MasaustuKarakter-linux-x86_64.tar.gz`. Ayarlar Windows'ta `%LOCALAPPDATA%\MasaustuKarakterV2`, Linux'ta `~/.local/share/masaustu-karakter` altında oluşur.
+`araclar/paketle.ps1` Windows'ta iki paketi de hazırlar: `paket/Chibit.exe` ve `paket/Chibit-linux-x86_64.tar.gz`. Ayarlar Windows'ta `%LOCALAPPDATA%\Chibit`, Linux'ta `~/.local/share/chibit` altında oluşur.
 
 ## Sınırlar
 - Oturma karelerinde gözler kapalı; mesajı ayakta verir.

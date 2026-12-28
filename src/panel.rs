@@ -528,7 +528,7 @@ impl Panel {
         };
         add(FIELD, Kind::Field, "", [PAD, y, full, 38.0]);
         y += 50.0;
-        let toys = toys(s.nature, s.focusing);
+        let toys = toys(s.nature, s.focusing, s.show.as_deref());
         let w = full / 3.0;
         for (i, (id, icon, label)) in toys.into_iter().enumerate() {
             add(id, Kind::Toy(icon), label, [PAD + (i % 3) as f32 * w, y + (i / 3) as f32 * 70.0, w, 68.0]);
@@ -800,13 +800,13 @@ impl Panel {
     }
 }
 
-type Toy = (usize, &'static Icon, &'static str);
+type Toy<'a> = (usize, &'static Icon, &'a str);
 
-/// Her huyun kendi altı düğmesi.
-fn toys(n: Nature, busy: bool) -> [Toy; 6] {
+/// Her huyun kendi altı düğmesi; karakterin kendi gösterisi varsa biri onun olur.
+fn toys(n: Nature, busy: bool, show: Option<&str>) -> [Toy<'_>; 6] {
     let come: Toy = (window::CMD_COME, &COME, "Yanıma gel");
     let nap: Toy = (window::CMD_NAP, &MOON, "Uyut, uyandır");
-    match n {
+    let mut all = match n {
         Nature::Plain => [
             (window::CMD_BALL, &BALL, "Top oyna"),
             (window::CMD_SEEK, &SEEK, "Saklambaç"),
@@ -855,7 +855,13 @@ fn toys(n: Nature, busy: bool) -> [Toy; 6] {
             (window::CMD_TREAT, &COOKIE, "Kurabiye ver"),
             nap,
         ],
+    };
+    if let Some(label) = show {
+        let of = |all: &[Toy; 6], id| all.iter().position(|t| t.0 == id);
+        let i = of(&all, window::CMD_DOLL).or(of(&all, window::CMD_TELL)).unwrap_or(0);
+        all[i] = (window::CMD_DOLL, &COOKIE, label);
     }
+    all
 }
 
 /// Karakterin vurgu rengi.
@@ -923,6 +929,7 @@ mod tests {
             character: 1,
             touch_icons: true,
             nature: Nature::Plain,
+            show: None,
             focusing: false,
             inside: false,
         }
@@ -950,8 +957,9 @@ mod tests {
         assert_eq!(items.len(), 1 + 6 + desk + 2 + 3 + 3 + 2);
         // Her huyun düğmeleri çalışır ve hepsinde gel ile uyut bulunur.
         for n in [Nature::Plain, Nature::Curious, Nature::Stern, Nature::Graceful, Nature::Cheerful, Nature::Drowsy] {
-            for busy in [false, true] {
-                let t = toys(n, busy);
+            for (busy, show) in [(false, None), (true, None), (false, Some("Yemek ye"))] {
+                let t = toys(n, busy, show);
+                assert!(show.is_none() || t.iter().any(|t| t.0 == window::CMD_DOLL && Some(t.2) == show));
                 assert!(t.iter().all(|t| window::command(t.0).is_some() && t.2.chars().count() <= 14));
                 assert!(t.iter().all(|t| t.1.iter().all(|row| row.len() == 12)));
                 let ids: std::collections::HashSet<usize> = t.iter().map(|t| t.0).collect();

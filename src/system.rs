@@ -15,28 +15,34 @@ mod win {
     use windows::core::{HSTRING, w};
 
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-    const RUN_NAME: &str = "MasaustuKarakterV2";
+    const RUN_NAME: &str = "Chibit";
+    /// 0.4.0'daki ad; ayarlar ve açılış kaydı yeni ada taşınır.
+    const OLD_NAME: &str = "MasaustuKarakterV2";
 
     /// Bu ilk kopyaysa `true`. Tutamak süreç boyunca açık kalır.
     pub fn claim() -> Result<bool, String> {
         unsafe {
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-            CreateMutexW(None, false, w!("Local\\MasaustuKarakterV2")).map_err(|e| e.to_string())?;
+            CreateMutexW(None, false, w!("Local\\Chibit")).map_err(|e| e.to_string())?;
             Ok(GetLastError() != ERROR_ALREADY_EXISTS)
         }
     }
 
     pub fn complain(text: &str) {
         unsafe {
-            MessageBoxW(None, &HSTRING::from(text), w!("Masaüstü Karakter"), MB_OK | MB_ICONERROR);
+            MessageBoxW(None, &HSTRING::from(text), w!("Chibit"), MB_OK | MB_ICONERROR);
         }
     }
 
     pub fn autostart_enabled() -> bool {
-        winreg::HKCU
-            .open_subkey(RUN_KEY)
-            .and_then(|k| k.get_value::<String, _>(RUN_NAME))
-            .is_ok()
+        let has = |name| winreg::HKCU.open_subkey(RUN_KEY).and_then(|k| k.get_value::<String, _>(name)).is_ok();
+        if has(OLD_NAME)
+            && set_autostart(true).is_ok()
+            && let Ok((key, _)) = winreg::HKCU.create_subkey(RUN_KEY)
+        {
+            let _ = key.delete_value(OLD_NAME);
+        }
+        has(RUN_NAME)
     }
 
     pub fn set_autostart(on: bool) -> std::io::Result<()> {
@@ -49,7 +55,37 @@ mod win {
     }
 
     pub fn data_dir() -> Option<PathBuf> {
-        Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("MasaustuKarakterV2"))
+        Some(adopt(&PathBuf::from(std::env::var_os("LOCALAPPDATA")?)))
+    }
+
+    /// Eski adlı ayar klasörü varsa yeni ada geçer.
+    fn adopt(base: &std::path::Path) -> PathBuf {
+        let (old, new) = (base.join(OLD_NAME), base.join("Chibit"));
+        if !new.exists() && old.is_dir() {
+            let _ = std::fs::rename(&old, &new);
+        }
+        new
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn settings_move_to_the_new_name_once() {
+            let base = std::env::temp_dir().join(format!("chibit-tasima-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&base);
+            std::fs::create_dir_all(base.join(OLD_NAME)).unwrap();
+            std::fs::write(base.join(OLD_NAME).join("ayarlar.json"), "eski").unwrap();
+            let read = |d: PathBuf| std::fs::read_to_string(d.join("ayarlar.json")).unwrap();
+            assert_eq!(read(adopt(&base)), "eski");
+            assert!(!base.join(OLD_NAME).exists());
+            // Yenisi varken eskisi üstüne yazılmaz.
+            std::fs::write(base.join("Chibit").join("ayarlar.json"), "yeni").unwrap();
+            std::fs::create_dir_all(base.join(OLD_NAME)).unwrap();
+            assert_eq!(read(adopt(&base)), "yeni");
+            std::fs::remove_dir_all(&base).unwrap();
+        }
     }
 }
 
@@ -74,11 +110,11 @@ mod linux {
     pub fn complain(text: &str) {
         eprintln!("{text}");
         // Uygulama menüsünden açıldıysa uçbirim yoktur.
-        let _ = std::process::Command::new("notify-send").args(["Masaüstü Karakter", text]).status();
+        let _ = std::process::Command::new("notify-send").args(["Chibit", text]).status();
     }
 
     fn entry() -> Option<PathBuf> {
-        Some(xdg("XDG_CONFIG_HOME", ".config")?.join("autostart/masaustu-karakter.desktop"))
+        Some(xdg("XDG_CONFIG_HOME", ".config")?.join("autostart/chibit.desktop"))
     }
 
     pub fn autostart_enabled() -> bool {
@@ -105,11 +141,11 @@ mod linux {
                 c => quoted.push(c),
             }
         }
-        format!("[Desktop Entry]\nType=Application\nName=Masaüstü Karakter\nExec=\"{quoted}\" {IN_TRAY}\n")
+        format!("[Desktop Entry]\nType=Application\nName=Chibit\nExec=\"{quoted}\" {IN_TRAY}\n")
     }
 
     pub fn data_dir() -> Option<PathBuf> {
-        Some(xdg("XDG_DATA_HOME", ".local/share")?.join("masaustu-karakter"))
+        Some(xdg("XDG_DATA_HOME", ".local/share")?.join("chibit"))
     }
 
     #[cfg(test)]

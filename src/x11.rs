@@ -40,9 +40,9 @@ x11rb::atom_manager! {
         _NET_WM_WINDOW_TYPE_DOCK,
         _NET_WM_WINDOW_TYPE_UTILITY,
         _NET_WORKAREA,
-        _MASAUSTU_KARAKTER_KOMUT,
-        _MASAUSTU_KARAKTER_PANO,
-        _MASAUSTU_KARAKTER_TEK,
+        _CHIBIT_KOMUT,
+        _CHIBIT_PANO,
+        _CHIBIT_TEK,
     }
 }
 
@@ -249,7 +249,7 @@ impl X {
     /// Komutu `to` penceresini açan programa iletir.
     pub(crate) fn command(&self, to: Window, id: u32) {
         let data = [id, 0, 0, 0, 0];
-        let event = ClientMessageEvent::new(32, to, self.atoms._MASAUSTU_KARAKTER_KOMUT, data);
+        let event = ClientMessageEvent::new(32, to, self.atoms._CHIBIT_KOMUT, data);
         let _ = self.conn.send_event(false, to, EventMask::NO_EVENT, event);
         let _ = self.conn.flush();
     }
@@ -275,7 +275,7 @@ impl X {
 
     /// Panodaki yazı. Sahibi cevap vermezse kısa sürede vazgeçilir.
     pub(crate) fn paste(&self, window: Window) -> Option<String> {
-        let slot = self.atoms._MASAUSTU_KARAKTER_PANO;
+        let slot = self.atoms._CHIBIT_PANO;
         let time = *locked(&self.last_time);
         self.conn.convert_selection(window, self.atoms.CLIPBOARD, self.atoms.UTF8_STRING, slot, time).ok()?;
         self.conn.flush().ok()?;
@@ -412,8 +412,8 @@ impl Sheet {
             x.conn
                 .create_window(x.depth, id, x.root, 0, 0, 1, 1, 0, WindowClass::INPUT_OUTPUT, x.visual, &aux)?
                 .check()?;
-            x.conn.change_property8(PropMode::REPLACE, id, AtomEnum::WM_CLASS, AtomEnum::STRING, b"masaustu-karakter\0masaustu-karakter\0")?;
-            x.conn.change_property8(PropMode::REPLACE, id, x.atoms._NET_WM_NAME, x.atoms.UTF8_STRING, "Masaüstü Karakter".as_bytes())?;
+            x.conn.change_property8(PropMode::REPLACE, id, AtomEnum::WM_CLASS, AtomEnum::STRING, b"chibit\0chibit\0")?;
+            x.conn.change_property8(PropMode::REPLACE, id, x.atoms._NET_WM_NAME, x.atoms.UTF8_STRING, "Chibit".as_bytes())?;
             if touch == Touch::Through {
                 x.conn.shape_rectangles(shape::SO::SET, shape::SK::INPUT, ClipOrdering::UNSORTED, id, 0, 0, &[])?;
             }

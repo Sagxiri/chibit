@@ -72,7 +72,7 @@ class Deneme:
             for c in w.query_tree().children:
                 try:
                     a, sinif, g = c.get_attributes(), c.get_wm_class(), c.get_geometry()
-                    if sinif and sinif[0] == "masaustu-karakter" and a.map_state == X.IsViewable:
+                    if sinif and sinif[0] == "chibit" and a.map_state == X.IsViewable:
                         y = c.translate_coords(self.kok, 0, 0)
                         out.append((c, -y.x, -y.y, g.width, g.height, bool(a.override_redirect)))
                     elif derin:
@@ -94,8 +94,8 @@ class Deneme:
         return next((p for p in self.pencereler() if not p[5]), None)
 
     def komut(self, no):
-        sahip = self.d.get_selection_owner(self.d.intern_atom("_MASAUSTU_KARAKTER_TEK"))
-        tur = self.d.intern_atom("_MASAUSTU_KARAKTER_KOMUT")
+        sahip = self.d.get_selection_owner(self.d.intern_atom("_CHIBIT_TEK"))
+        tur = self.d.intern_atom("_CHIBIT_KOMUT")
         olay = protocol.event.ClientMessage(window=sahip, client_type=tur, data=(32, [no, 0, 0, 0, 0]))
         sahip.send_event(olay, event_mask=0)
         self.d.flush()
@@ -223,7 +223,7 @@ class Deneme:
         self.komut(31)
         denetle(f"{self.ad}: geri geldi", bool(bekle(self.karakter, 4)))
         self.komut(4)
-        giris = Path(self.env["XDG_CONFIG_HOME"], "autostart/masaustu-karakter.desktop")
+        giris = Path(self.env["XDG_CONFIG_HOME"], "autostart/chibit.desktop")
         denetle(f"{self.ad}: açılış kaydı yazıldı", bool(bekle(giris.is_file, 3)))
         self.komut(4)
         denetle(f"{self.ad}: açılış kaydı silindi", bool(bekle(lambda: not giris.exists(), 3)))

@@ -58,6 +58,8 @@ pub struct MenuState {
     pub touch_icons: bool,
     /// Oyuncak düğmeleri ve vurgu rengi buna göre değişir.
     pub nature: Nature,
+    /// Karakterin kendi gösterisinin adı; varsa düğmesi olur.
+    pub show: Option<String>,
     pub focusing: bool,
     /// Şu an bir klasörün içinde.
     pub inside: bool,

@@ -25,7 +25,7 @@ pub(crate) fn listen() -> Result<bool, String> {
     let claim = || -> Result<bool, x11rb::errors::ReplyError> {
         // İki kopya aynı anda açılırsa ikisi de kendini ilk sanmasın.
         x.conn.grab_server()?;
-        let name = x.atoms._MASAUSTU_KARAKTER_TEK;
+        let name = x.atoms._CHIBIT_TEK;
         let free = x.conn.get_selection_owner(name)?.reply()?.owner == NONE;
         if free {
             x.conn.set_selection_owner(x.listener, name, CURRENT_TIME)?;
@@ -40,7 +40,7 @@ pub(crate) fn listen() -> Result<bool, String> {
 /// Açık duran kopyaya kendini göstermesini söyler.
 pub fn show_running() {
     let Some(x) = x11::get() else { return };
-    let owner = x.conn.get_selection_owner(x.atoms._MASAUSTU_KARAKTER_TEK).ok().and_then(|c| c.reply().ok());
+    let owner = x.conn.get_selection_owner(x.atoms._CHIBIT_TEK).ok().and_then(|c| c.reply().ok());
     if let Some(o) = owner.filter(|o| o.owner != NONE) {
         x.command(o.owner, CMD_SHOW as u32);
         // Program hemen kapanacak; ileti ondan önce ulaşsın.
@@ -64,11 +64,11 @@ impl Tray {
 
 impl ksni::Tray for Tray {
     fn id(&self) -> String {
-        "masaustu-karakter".into()
+        "chibit".into()
     }
 
     fn title(&self) -> String {
-        "Masaüstü Karakter".into()
+        "Chibit".into()
     }
 
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
@@ -113,7 +113,7 @@ impl PetWindow {
         let events = EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE | EventMask::POINTER_MOTION;
         let sheet = Sheet::new(Touch::Solid, false, events)?;
         // Tepsisi olmayan masaüstlerinde karakter yine çalışır.
-        let tray = Tray { icon: Vec::new(), tip: "Masaüstü karakteri".into() };
+        let tray = Tray { icon: Vec::new(), tip: "Chibit".into() };
         let tray = tray.assume_sni_available(true).spawn().ok();
         Ok(PetWindow {
             sheet,
@@ -169,7 +169,7 @@ impl PetWindow {
         }
         for event in x.take(x.listener) {
             let Event::ClientMessage(e) = event else { continue };
-            if e.type_ != x.atoms._MASAUSTU_KARAKTER_KOMUT || e.format != 32 {
+            if e.type_ != x.atoms._CHIBIT_KOMUT || e.format != 32 {
                 continue;
             }
             self.shared.events.extend(match e.data.as_data32()[0] as usize {

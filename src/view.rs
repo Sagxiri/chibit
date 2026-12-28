@@ -32,7 +32,7 @@ const PAD: [&str; 3] = [
     "aabbbbbbbbbaa",
     "..aaaaaaaaa..",
 ];
-/// Abyssal süzülme halkası; 'a': elektrik mavisi, 'b': koyu çivit.
+/// Süzülme halkası; iki rengi `Painter::glide` verir.
 const RING: [&str; 3] = [
     "..bbbbbbbb..",
     "bbaaaaaaaabb",
@@ -50,6 +50,8 @@ pub struct FolderView<'a> {
 #[derive(Default)]
 pub struct Painter {
     pub canvas: Canvas,
+    /// Süzülme halkasının ve izinin renkleri; yoksa mavi ve çivit.
+    pub glide: Option<[[u8; 3]; 2]>,
     trail: VecDeque<Affine>,
     key: Vec<i32>,
 }
@@ -198,15 +200,16 @@ impl Painter {
                 }
             }
             Rise::Glide => {
+                let [light, dark] = self.glide.unwrap_or([[118, 232, 255], [44, 34, 88]]);
                 let in_flight = (0.16..0.88).contains(&r.k);
                 let strength = r.glow.max(if in_flight { 0.85 } else { 0.0 });
                 if strength > 0.02 {
                     let lift = if in_flight { 4.0 * s } else { 0.0 };
                     let ry = pose.y - lift;
-                    c.blob(pose.x, ry + 6.0 * s, 72.0 * s * strength, 14.0 * s * strength, [44, 34, 88], 0.50 * strength, 0.95);
-                    c.blob(pose.x, ry + 4.0 * s, 48.0 * s * strength, 9.0 * s * strength, [118, 232, 255], 0.55 * strength, 0.95);
+                    c.blob(pose.x, ry + 6.0 * s, 72.0 * s * strength, 14.0 * s * strength, dark, 0.50 * strength, 0.95);
+                    c.blob(pose.x, ry + 4.0 * s, 48.0 * s * strength, 9.0 * s * strength, light, 0.55 * strength, 0.95);
                     let ring_u = u * (0.75 + 0.25 * strength);
-                    pixels(c, &RING, (pose.x, ry - ring_u * 0.35), ring_u, [[118, 232, 255], [44, 34, 88]], (strength * 0.92).min(1.0));
+                    pixels(c, &RING, (pose.x, ry - ring_u * 0.35), ring_u, [light, dark], (strength * 0.92).min(1.0));
                 }
                 if in_flight {
                     let back = if pose.dir < 0.0 { 1.0 } else { -1.0 };
@@ -215,7 +218,7 @@ impl Painter {
                         let mx = pose.x + back * (34.0 + phase * 96.0) * s;
                         let my = pose.y - (32.0 + i as f32 * 30.0) * s + (phase * 6.28 + i as f32).sin() * 10.0 * s;
                         let a = (1.0 - phase) * 0.9;
-                        let rgb = if i % 2 == 0 { [118, 232, 255] } else { [44, 34, 88] };
+                        let rgb = if i % 2 == 0 { light } else { dark };
                         c.slab(mx, my, u, u, 0.0, rgb, a);
                     }
                 }
@@ -451,6 +454,7 @@ mod tests {
             (b.stride, b.climbs, b.dances, b.rise) = (who.stride, who.climbs, who.dances, who.rise);
             let (mut p, mut m, mut e, mut frames) = (Painter::default(), Motion::default(), Effects::default(), Vec::new());
             m.temper = who.nature.temper();
+            p.glide = who.trail;
             let (mut n, mut on) = (0, false);
             for i in 0..900 {
                 let input = (i == 60).then_some(crate::types::Input::Errand(-7, crate::types::Errand::Look));
@@ -463,7 +467,7 @@ mod tests {
                     }
                 }
                 if matches!(pose.act, Act::Ride(crate::types::Rise::Glide, k) if (0.2..0.92).contains(&k)) && i % 3 == 0 {
-                    e.spark(pose.x, pose.y - 80.0 * s, s);
+                    e.spark(pose.x, pose.y - 80.0 * s, s, who.trail);
                 }
                 e.update(1.0 / 60.0, false);
                 p.paint(&mut sheet, &pose, &look, None, &e, s);

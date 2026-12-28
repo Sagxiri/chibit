@@ -1,18 +1,18 @@
-# Masaüstü Karakter
+# Chibit
 
 Masaüstünde yaşayan piksel karakterler. Görev çubuğunda yürür, pencerelerin üstüne tırmanır, müzik çalınca dans eder, arada laf atar.
 
 ## Kurulum
 
-Dosyalar [son sürümde](https://github.com/Sagxiri/masaustu-karakter-v2/releases/latest).
+Dosyalar [son sürümde](https://github.com/Sagxiri/chibit/releases/latest).
 
-**Windows 10 ve 11 (64 bit):** `MasaustuKarakter.exe` dosyasını indir, çift tıkla. Program imzasız olduğu için Windows uyarabilir: **Ek bilgi > Yine de çalıştır**.
+**Windows 10 ve 11 (64 bit):** `Chibit.exe` dosyasını indir, çift tıkla. Program imzasız olduğu için Windows uyarabilir: **Ek bilgi > Yine de çalıştır**.
 
-**Linux (64 bit):** `MasaustuKarakter-linux-x86_64.tar.gz` dosyasını indir, indirdiğin klasörde çalıştır:
+**Linux (64 bit):** `Chibit-linux-x86_64.tar.gz` dosyasını indir, indirdiğin klasörde çalıştır:
 
 ```sh
-tar xzf MasaustuKarakter-linux-x86_64.tar.gz
-./masaustu-karakter
+tar xzf Chibit-linux-x86_64.tar.gz
+./chibit
 ```
 
 X11 veya XWayland gerekir. Linux'ta masaüstü simgeleriyle oynamaz ve müziğe kendiliğinden dans etmez. Wayland'de yalnız X11 ile çalışan pencerelerin üstüne çıkabilir. GNOME'da tepsi simgesi için AppIndicator eklentisi gerekir; eklenti yoksa gizlenen karakter, programı yeniden açınca geri gelir.
@@ -31,10 +31,10 @@ X11 veya XWayland gerekir. Linux'ta masaüstü simgeleriyle oynamaz ve müziğe 
 | Chiori | Sakin, meraklı | İple |
 | Layla | Hep uykulu | Bulutla |
 | Nilou | Enerjik, dans etmeyi sever | Su basamaklarıyla |
-| Saber | Ciddi, yemeye düşkün | İple |
+| Saber | Ciddi, yemeye düşkün | Uçarak |
 | Skirk | Soğuk, az konuşur | Uçarak |
 
-Kaldırmak için menüden **Tamamen kapat** de, programı ve ayar klasörünü sil: Windows'ta `%LOCALAPPDATA%\MasaustuKarakterV2`, Linux'ta `~/.local/share/masaustu-karakter`. "Açılışta tepside beklesin" açıksa önce onu kapat.
+Kaldırmak için menüden **Tamamen kapat** de, programı ve ayar klasörünü sil: Windows'ta `%LOCALAPPDATA%\Chibit`, Linux'ta `~/.local/share/chibit`. "Açılışta tepside beklesin" açıksa önce onu kapat.
 
 ## Gizlilik
 

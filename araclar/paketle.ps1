@@ -1,5 +1,5 @@
 # Paylasilacak tek dosyalik programlari hazirlar (karakterler icinde):
-#   paket\MasaustuKarakter.exe ve paket\MasaustuKarakter-linux-x86_64.tar.gz
+#   paket\Chibit.exe ve paket\Chibit-linux-x86_64.tar.gz
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 Set-Location $root
@@ -14,8 +14,8 @@ foreach ($target in 'x86_64-pc-windows-gnullvm', 'x86_64-unknown-linux-musl') {
     cargo build --release --features paket --target $target --target-dir target\paket --config $config
     if ($LASTEXITCODE -ne 0) { throw "derlenemedi: $target" }
 }
-Copy-Item target\paket\x86_64-pc-windows-gnullvm\release\masaustu-karakter.exe "$out\MasaustuKarakter.exe" -Force
+Copy-Item target\paket\x86_64-pc-windows-gnullvm\release\chibit.exe "$out\Chibit.exe" -Force
 # Calistirma izni yalniz tar icinde korunur.
-python -I araclar\linux_arsivi.py target\paket\x86_64-unknown-linux-musl\release\masaustu-karakter "$out\MasaustuKarakter-linux-x86_64.tar.gz"
+python -I araclar\linux_arsivi.py target\paket\x86_64-unknown-linux-musl\release\chibit "$out\Chibit-linux-x86_64.tar.gz"
 if ($LASTEXITCODE -ne 0) { throw 'arsiv yazilamadi' }
-Get-Item "$out\MasaustuKarakter*" | Select-Object Name, Length
+Get-Item "$out\Chibit*" | Select-Object Name, Length

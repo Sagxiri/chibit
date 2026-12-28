@@ -150,6 +150,7 @@ fn run() -> Result<(), String> {
     let mut motion = Motion::default();
     let mut last_spark = Instant::now();
     let mut painter = Painter::default();
+    painter.glide = characters[character].trail;
     let mut beats = 0;
     let mut log = desktop::trial().and_then(|p| std::fs::File::create(p).ok());
     let begun = Instant::now();
@@ -405,6 +406,7 @@ fn run() -> Result<(), String> {
                                 brain.climbs = c.climbs;
                                 brain.dances = c.dances;
                                 brain.rise = c.rise;
+                                painter.glide = c.trail;
                                 chat.forget();
                                 panel.answer("", false);
                                 badge(&mut window, &mut sheet, &c.name, hidden);
@@ -655,9 +657,8 @@ fn run() -> Result<(), String> {
                     };
                     panel.set_mood(&format!("{what}, {} dakika kaldı", (t - now).as_secs().div_ceil(60)));
                 }
-                None if nature == Nature::Stern && pose.anim == Anim::Doll => {
-                    panel.set_mood(if brain.rise == Rise::Glide { "Yarıktan geçiyor" } else { "Yemek yiyor" })
-                }
+                None if pose.anim == Anim::Doll && let Some(t) = &characters[character].showing => panel.set_mood(t),
+                None if nature == Nature::Stern && pose.anim == Anim::Doll => panel.set_mood("Yarıktan geçiyor"),
                 None if nature == Nature::Drowsy && pose.anim == Anim::Doll => panel.set_mood("Yıldız haritasına bakıyor"),
                 None if nature == Nature::Cheerful && pose.anim == Anim::Doll => panel.set_mood("Nilüfer açtırıyor"),
                 None => panel.set_mood(mood(&pose)),
@@ -679,7 +680,10 @@ fn run() -> Result<(), String> {
                     Reaction::Love | Reaction::Welcome | Reaction::Hello | Reaction::Doll if nature == Nature::Stern => Reaction::Poke,
                     r => r,
                 });
+                // Huyun gösteri sözleri kendi gösterisi olana uymaz.
+                let own = r == Reaction::Doll && characters[character].show.is_some();
                 if bubble_until.is_none()
+                    && !own
                     && let Some(text) = messenger.react(
                         r,
                         subject.map_or("", |i| i.name.as_str()),
@@ -699,7 +703,7 @@ fn run() -> Result<(), String> {
                 && now - last_spark >= Duration::from_millis(45)
             {
                 last_spark = now;
-                effects.spark(pose.x, pose.y - 80.0 * scale, scale);
+                effects.spark(pose.x, pose.y - 80.0 * scale, scale, painter.glide);
             }
             effects.update(dt, pose.sleeping);
             if let Some(f) = &mut log {
@@ -1213,6 +1217,7 @@ fn menu_state(s: &Settings, hidden: bool, autostart: bool, characters: &[Charact
         character,
         touch_icons: s.touch_icons,
         nature: characters[character].nature,
+        show: characters[character].show.clone(),
         // Panele ayrıca bildirilir (`set_focusing`).
         focusing: false,
         inside,

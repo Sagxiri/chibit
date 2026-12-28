@@ -292,7 +292,8 @@ impl Effects {
     }
 
     /// Süzülürken geride kalan küçük ışık. `x`, `y`: gövdenin ortası.
-    pub fn spark(&mut self, x: f32, y: f32, scale: f32) {
+    pub fn spark(&mut self, x: f32, y: f32, scale: f32, rgb: Option<[[u8; 3]; 2]>) {
+        let rgb = rgb.unwrap_or([[168, 206, 255], [206, 190, 255]]);
         let (k, j, r) = (self.next(), self.next(), self.next());
         self.bit(Bit {
             kind: Kind::Spark,
@@ -301,7 +302,7 @@ impl Effects {
             vy: 26.0 * scale,
             r: (4.0 + 3.0 * r) * scale,
             life: 0.45 + 0.35 * j,
-            rgb: if r < 0.5 { [168, 206, 255] } else { [206, 190, 255] },
+            rgb: rgb[usize::from(r >= 0.5)],
             ..Bit::NEW
         });
     }

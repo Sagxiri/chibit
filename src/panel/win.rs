@@ -12,7 +12,7 @@ use crate::window::Surface;
 
 use super::*;
 
-const CLASS: PCWSTR = w!("MasaustuKarakterV2Panel");
+const CLASS: PCWSTR = w!("ChibitPanel");
 
 struct Shared {
     raw: RefCell<Vec<Raw>>,

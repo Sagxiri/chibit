@@ -1,5 +1,5 @@
 [package]
-name = "masaustu-karakter"
+name = "chibit"
 version = "0.5.0"
 edition = "2024"
 description = "Masaüstünde gezen karakter"
@@ -10,12 +10,12 @@ name = "karakter"
 path = "src/lib.rs"
 
 [[bin]]
-name = "masaustu-karakter"
+name = "chibit"
 path = "src/main.rs"
 test = false
 
 [features]
-# Karakter exe'nin içinde gelir; ayarlar %LOCALAPPDATA%\MasaustuKarakterV2 altında durur.
+# Karakter exe'nin içinde gelir; ayarlar %LOCALAPPDATA%\Chibit altında durur.
 paket = []
 
 [dependencies]
