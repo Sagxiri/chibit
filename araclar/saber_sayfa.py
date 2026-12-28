@@ -76,6 +76,7 @@ PAL = {
     "r": hx("#7a3c12"),         # çörek dış konturu (beyaz kürk üstünde net okunur!)
     "M": hx("#c4545c"),         # şirin açık ağız (ısırırken)
     "L": hx("#fffce0"),         # Excalibur parlak altın ışık çekirdeği
+    "e": hx("#168c4c"),         # koyu rüzgâr zümrüdü (ufak yeşil kesik konturu)
     "v": hx("#2ec878"),         # Invisible Air rüzgâr zümrüdü
     "V": hx("#b8ffda"),         # parlak rüzgâr beyaz-yeşil parıltı
 }
@@ -705,81 +706,185 @@ def build_doll():
 
 
 # ---------------------------------------------------------------------------
-# SATIR 11: Dash (8 kare) — Excalibur Altın Kılıç Hamlesi (sağa)
+# SATIR 11: Dash (8 kare) — İki Elle Yukarıdan Aşağıya Kılıç Savurma + Yeşil Rüzgâr Kesiği
+# Tam boy (Idle ile aynı oran), 0-1 iki elle kavrayıp baş üstüne kaldırma,
+# 2-3 bir adım öne atıp yukarıdan aşağıya savurma + ufak yeşil rüzgâr kesiği,
+# 4-5 kesiğin ileri süzülüp dağılması, 6-7 mağrur duruşa dönüş.
 # ---------------------------------------------------------------------------
+def _saber_dash_body(c, ox, oy, stance="stand"):
+    """Idle ile aynı tam boyda 3/4 sağa dönük Saber gövdesi (etek-bot kopukluğu yok!)."""
+    body_y = 14 + oy
+    c.blit([
+        "......mWWWbNNbWWWm......",  # +0 (y=15)
+        ".....mWbbNbNbNbbbWm.....",  # +1
+        "....mNbbNbbNNbbNbbNm....",  # +2
+        "....aDbNbbNAAbNbbNDa....",  # +3
+        "....aDWwWWwAAwWWwWDa....",  # +4
+        ".....DaWmWgbbgWmWaD.....",  # +5
+        ".....aADdgBBBBgdDAa.....",  # +6
+        ".....DAadgBbbBgdaAD.....",  # +7
+        "....mDabNgBbbBgNbaDm....",  # +8
+        "...mWWNbbgBbbBgbbNWWm...",  # +9
+        "..mWWWWwWgNbbNgWwWWWWm..",  # +10
+        "..mWWWWWcWwwwwWcWWWWWm..",  # +11
+        "...mmwwWWwccccwWWwwmm...",  # +12 (y=27)
+    ], 1 + ox, body_y)
+
+    # Ayaklar y=28..31 (adım atarken bacaklar belirgin açılır!)
+    if stance == "step_prep":
+        # Arka ayak sabit, ön ayak öne adım için hafif kalkar
+        c.blit(["mDa", "DAa", "DAa", "DDa"], 8 + ox, 28)
+        c.blit(["aDm", "aAD", "aDD"], 15 + ox, 28)
+    elif stance == "lunge":
+        # Kararlı bir adım öne! (arka ayak solda, ön ayak belirgin ileride)
+        c.blit(["mDa", "DAa", "DAa", "DDa"], 7 + ox, 28)
+        c.blit(["aDm", "aAD", "aAD", "aDD"], 16 + ox, 28)
+    else:
+        c.blit(["mDa", "DAa", "DAa", "DDa"], 9 + ox, 28)
+        c.blit(["aDm", "aAD", "aAD", "aDD"], 14 + ox, 28)
+
+    draw_head_r(c, ox=ox, oy=oy, ahoge_shift=-1 if stance == "lunge" else 0)
+
+
 def build_dash():
     frames = []
-    # 0-1: Excalibur'u çekip alçalma hazırlığı
-    for st in range(2):
-        c = Canvas()
-        c.blit([
-            ".....mWWWbNNbWWWm.....",
-            "....mWbbNbNbNbbbWm....",
-            "...mNbbNbbNNbbNbbNm...",
-            "...aDbNbbNAAbNbbNDa...",
-            "...aDWwWWwAAwWWwWDa...",
-            "....aADdgBBBBgdDAa....",
-            "...mDabNgBbbBgNbaDm...",
-            "..mWWWWwWgNbbNgWwWWWWm",
-            "..mmwwWWwccccwWWwwmm..",
-            "......DAa....aAD......",
-            "......DDa....aDD......",
-        ], 3, 17 + st)
-        draw_head_r(c, ox=0, oy=3 + st, ahoge_shift=-1)
-        # Altın & mavi Excalibur kılıcı (sağa eğik)
-        c.line(19, 20 + st, 27, 15 + st, "g")
-        c.line(20, 20 + st, 27, 16 + st, "L")
-        c.put(18, 21 + st, "b")
-        if st == 1:
-            c.sparkle(27, 15, "L", "H")
-        frames.append(c)
 
-    # 2-4: İleri hamle & parlak altın Excalibur ışık hilali!
-    for st in range(3):
-        c = Canvas()
-        dx = 1 + st
-        c.blit([
-            ".....mWWWbNNbWWWm.....",
-            "....mWbbNbNbNbbbWm....",
-            "...mNbbNbbNNbbNbbNm...",
-            "...aDbNbbNAAbNbbNDa...",
-            "....aADdgBBBBgdDAa....",
-            "...mDabNgBbbBgNbaDm...",
-            "..mWWWWwWgNbbNgWwWWWWm",
-            "..mmwwWWwccccwWWwwmm..",
-            "....DAa........aAD....",
-            "....DDa........aDD....",
-        ], 2 + min(dx, 2), 18)
-        draw_head_r(c, ox=1 + min(dx, 2), oy=4, ahoge_shift=-1)
-        if st == 0:
-            c.line(23, 12, 29, 18, "L")
-            c.line(22, 13, 28, 19, "H")
-            c.line(24, 24, 29, 18, "g")
-        elif st == 1:
-            c.line(24, 8, 31, 17, "L")
-            c.line(23, 9, 30, 18, "H")
-            c.line(22, 10, 29, 19, "g")
-            c.line(24, 26, 31, 17, "L")
-            c.line(23, 25, 30, 18, "H")
-        else:
-            c.line(26, 11, 31, 18, "H")
-            c.line(26, 25, 31, 18, "g")
-            c.sparkle(30, 16, "L", "H")
-        frames.append(c)
+    # 0: Kılıcı önünde İKİ ELİYLE kavrar, hazırlık duruşu (yüz tamamen açık!)
+    f0 = Canvas()
+    _saber_dash_body(f0, ox=0, oy=1, stance="stand")
+    # İki zırhlı kol omuzdan öne uzanıp kabzada birleşir (x=17..21, y=17..20)
+    f0.blit(["..AA", "aAAa", "DaD."], 17, 17)
+    f0.put(20, 18, "b")
+    f0.put(21, 17, "g")
+    # İleri-yukarı eğimli Excalibur + ucunda yeşil rüzgâr kıvılcımı
+    f0.line(21, 16, 27, 10, "d")
+    f0.line(21, 15, 26, 10, "g")
+    f0.line(22, 15, 26, 11, "L")
+    f0.put(27, 9, "V")
+    f0.put(28, 10, "v")
+    frames.append(f0)
 
-    # 5-6: Kılıcı indirme ve dağılan altın parıltılar
-    for st in range(2):
-        c = IDLE0.copy()
-        if st == 0:
-            c.line(23, 19, 29, 25, "g")
-            c.line(23, 20, 28, 25, "L")
-            c.put(27, 13, "H")
-        else:
-            c.put(26, 20, "H")
-            c.put(28, 23, "g")
-        frames.append(c)
+    # 1: İKİ ELİYLE kılıcı BAŞ ÜSTÜNE/ÖNÜNE YÜKSELTİR + ön ayak adım için kalkar!
+    # Kollar yüzün SAĞINDAN omuzdan yukarı çıkar (yüz ve gözler tertemiz kalır!)
+    f1 = Canvas()
+    _saber_dash_body(f1, ox=0, oy=1, stance="step_prep")
+    f1.blit([
+        "..AA",   # y=10 (iki zırhlı el kabzada!)
+        ".aAA",   # y=11
+        ".DaA",   # y=12 (ön ve arka kol omuza kesintisiz bağlanır)
+        "DaD.",   # y=13
+        "D...",   # y=14
+    ], 19, 10)
+    f1.put(21, 10, "b")
+    f1.put(22, 9, "g")
+    # Yukarı-hafif geri dikilen uzun Excalibur + ince yeşil rüzgâr sarmalı
+    f1.line(22, 8, 25, 1, "d")
+    f1.line(21, 8, 24, 1, "g")
+    f1.line(22, 7, 24, 2, "L")
+    f1.put(20, 5, "v")
+    f1.put(25, 4, "V")
+    f1.put(26, 3, "v")
+    frames.append(f1)
 
-    # 7: Dingin dönüş
+    # 2: BİR ADIM ÖNE ATAR (ox=+2, geniş hamle!) ve kılıcı yukarıdan hızla indirir!
+    f2 = Canvas()
+    _saber_dash_body(f2, ox=2, oy=1, stance="lunge")
+    f2.blit([
+        "..AA",   # y=13
+        ".aAA",   # y=14
+        "DaD.",   # y=15
+    ], 19, 13)
+    f2.put(22, 13, "b")
+    f2.put(23, 13, "g")
+    f2.line(23, 12, 29, 9, "d")
+    f2.line(23, 11, 29, 8, "g")
+    f2.line(24, 11, 28, 9, "L")
+    # Yukarıdan kılıca inen pürüzsüz yeşil rüzgâr akımı izi
+    f2.blit([
+        "ev.....",  # y=3
+        ".eVv...",  # 4
+        "...eVv.",  # 5
+        ".....eV",  # 6
+        "......v",  # 7
+    ], 22, 3)
+    frames.append(f2)
+
+    # 3: ZİRVE! Öne ağırlık verip (oy=2) iki elle yukarıdan AŞAĞIYA savurur -> UFAK YEŞİL RÜZGÂR KESİĞİ!
+    f3 = Canvas()
+    _saber_dash_body(f3, ox=3, oy=2, stance="lunge")
+    f3.blit([
+        "Da..",   # y=18
+        ".aAA",   # y=19 (iki zırhlı el aşağı vurmuş kabzada!)
+        "..AA",   # y=20
+    ], 18, 18)
+    f3.put(21, 20, "b")
+    f3.put(22, 21, "g")
+    f3.line(22, 22, 27, 27, "d")
+    f3.line(22, 21, 27, 26, "g")
+    f3.line(23, 21, 26, 25, "L")
+    # UFAK, KESKİN YEŞİL RÜZGÂR KESİĞİ (x=23..30, y=10..21)
+    wind_cut = [
+        "..ev....",  # y=10
+        "...eVv..",  # 11
+        "....eVv.",  # 12
+        ".....eVv",  # 13
+        ".....evV",  # 14
+        "......vV",  # 15
+        "......vV",  # 16
+        ".....evV",  # 17
+        ".....eVv",  # 18
+        "....eVv.",  # 19
+        "...eVv..",  # 20
+        "..ev....",  # 21
+    ]
+    f3.blit(wind_cut, 23, 10)
+    f3.put(29, 15, "L")
+    frames.append(f3)
+
+    # 4: Ufak yeşil rüzgâr kesiği kılıcın önünden ileri süzülür, Saber hamleyi tutar
+    f4 = Canvas()
+    _saber_dash_body(f4, ox=3, oy=1, stance="lunge")
+    f4.blit(["Da..", ".aAA", "..AA"], 18, 18)
+    f4.put(21, 20, "b")
+    f4.line(22, 21, 27, 26, "d")
+    f4.line(22, 20, 27, 25, "g")
+    f4.line(23, 20, 26, 24, "L")
+    wind_travel = [
+        "..ev...",  # y=12
+        "...eVv.",  # 13
+        "....vV.",  # 14
+        "....vVe",  # 15
+        "....vVe",  # 16
+        "....vV.",  # 17
+        "...eVv.",  # 18
+        "..ev...",  # 19
+    ]
+    f4.blit(wind_travel, 25, 12)
+    f4.put(25, 15, "V")
+    f4.put(26, 17, "v")
+    frames.append(f4)
+
+    # 5: Yeşil rüzgâr kesiği ince akımlara dağılır, Saber doğrulmaya başlar
+    f5 = Canvas()
+    _saber_dash_body(f5, ox=2, oy=1, stance="stand")
+    f5.blit(["AA", "aD"], 19, 19)
+    f5.line(21, 20, 26, 25, "d")
+    f5.line(21, 19, 26, 24, "g")
+    f5.put(28, 13, "v")
+    f5.put(29, 15, "V")
+    f5.put(30, 16, "e")
+    f5.put(28, 18, "v")
+    frames.append(f5)
+
+    # 6: Kılıcı indirip duruşa geri adım atar
+    f6 = IDLE0.copy()
+    f6.line(22, 20, 27, 25, "d")
+    f6.line(22, 19, 26, 24, "g")
+    f6.put(28, 16, "V")
+    f6.put(29, 17, "v")
+    frames.append(f6)
+
+    # 7: Dingin temel duruşa dönüş
     frames.append(IDLE0.copy())
     return frames
 
@@ -993,6 +1098,9 @@ def export_sheet(rows, out_dir):
         "spritesheetPath": "spritesheet.png",
         "license": "unspecified",
         "rise": "glide",
+        "trail": ["#f6d25c", "#3fb87a"],
+        "show": "Yemek ye",
+        "showing": "Yemek yiyor",
         "climb": True,
     }
     (out_dir / "pet.json").write_text(
