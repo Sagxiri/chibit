@@ -19,7 +19,7 @@ EN, BOY, CUBUK = 900, 600, 36
 
 PENCERE = """
 import tkinter as tk
-k = tk.Tk(); k.title("Notes"); k.geometry("360x190+70+250"); k.configure(bg="#fbfcff")
+k = tk.Tk(); k.title("Notes"); k.geometry("380x170+70+320"); k.configure(bg="#fbfcff")
 for i, satir in enumerate(["Today", "Water the plants", "Finish the report", "Call home"]):
     tk.Label(k, text=satir, bg="#fbfcff", fg="#1f2a4a", anchor="w",
              font=("Noto Sans", 13 if i else 15, "normal" if i else "bold")).pack(fill="x", padx=18, pady=(12 if not i else 3, 0))
@@ -64,7 +64,10 @@ class Kayit(Deneme):
         self.d = bekle(self.baglan, 10)
         self.kok = self.d.screen().root
         self.ac("openbox")
-        self.ac("picom", "--backend", "xrender", "--config", "/dev/null")
+        # Kısmi yenileme sanal ekranda iz bırakıyor; her karede bütün ekran boyanır.
+        birlestirici = Path(tempfile.mkdtemp(), "picom.conf")
+        birlestirici.write_text('backend = "xrender";\nuse-damage = false;\nshadow = false;\nfading = false;\n')
+        self.ac("picom", "--config", str(birlestirici))
         # Kök pencere rengini birleştirici bozmasın diye zemin de bir resimdir.
         subprocess.run(["convert", "-size", f"{EN}x{BOY}", "xc:#bfd9f2", "/tmp/zemin.png"], check=True)
         subprocess.run(["feh", "--no-fehbg", "--bg-fill", "/tmp/zemin.png"], env=self.env, check=False)
@@ -94,9 +97,9 @@ class Kayit(Deneme):
         x, y = self.govde(self.karakter())
         self.fare(x, y, 1)
         time.sleep(0.15)
-        self.kaydir(x, y, 250, 150, 0.7)
+        self.kaydir(x, y, 250, 110, 0.7)
         time.sleep(0.5)
-        self.fare(250, 150, 1, False)
+        self.fare(250, 110, 1, False)
         time.sleep(1.6)
 
     def calistir(self):
@@ -110,7 +113,7 @@ class Kayit(Deneme):
         self.fare(860, 90)
         time.sleep(2)
 
-        self.fare(840, 520)
+        self.fare(700, 520)
         self.sahne("yuru", 5, 6)
 
         for _ in range(4):
@@ -129,16 +132,15 @@ class Kayit(Deneme):
             self.sahne(f"{ad}-gelis", 3.5, no)
             bas = time.time() - self.basladi
             self.pencereye_birak()
-            self.kaydir(250, 150, 800, 520, 0.6)
+            self.kaydir(250, 110, 640, 520, 0.6)
             self.komut(6)
             time.sleep(6)
+            self.resim(f"{ad}-inis")
             self.sahneler[f"{ad}-inis"] = [round(bas, 2), round(time.time() - self.basladi, 2)]
             self.fare(860, 90)
             self.sahne(f"{ad}-gosteri", 6, 28 if ad == "nilou" else 32)
             if ad in ("skirk", "saber"):
                 self.sahne(f"{ad}-antrenman", 4.5, 29)
-        # Kendi haline bırakılır: gezer, pencereye çıkar.
-        self.sahne("skirk-serbest", 45, 104)
 
         self.komut(5)
         p.wait(8)
