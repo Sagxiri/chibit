@@ -40,7 +40,7 @@ def hx(s):
     return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16), 255)
 
 
-# Beloved Codex astronomer palette (21 harmonious colors)
+# Gökbilimci renk paleti (21 uyumlu renk)
 P = {
     "OD": "#171733",  # gece laciverti kontur
     "NV": "#28265a",  # koyu lacivert kapüşon / pelerin
@@ -246,13 +246,13 @@ def shift_eyes_up(im, dx=0, dy=-1):
     return out
 
 
-# ---------- Codex yükleyici ----------
+# ---------- Kaynak kare yükleyici ----------
 meta = json.loads((SRC / "kareler.json").read_text(encoding="utf-8"))
 cw, ch = meta["frameWidth"], meta["frameHeight"]  # 64, 56
 strips = {}
 
 
-def raw_codex(name, i, left=16, floor=44, align_bottom=False, clean=True):
+def raw_kaynak(name, i, left=16, floor=44, align_bottom=False, clean=True):
     assert i < meta["clips"][name]["count"], (name, i)
     if name not in strips:
         strips[name] = Image.open(SRC / f"{name}.png").convert("RGBA")
@@ -273,7 +273,7 @@ def raw_codex(name, i, left=16, floor=44, align_bottom=False, clean=True):
 
 
 def base_idle(i=0):
-    return raw_codex("01-Bekleme", i, clean=True)
+    return raw_kaynak("01-Bekleme", i, clean=True)
 
 
 # ---------- El çizimi / İyileştirilmiş satır üreticileri ----------
@@ -322,13 +322,13 @@ def make_wave_row():
 
 
 def make_jump_row():
-    """Satır 4: Codex 06-Sicrama [2, 7, 10, 13, 16] — temizlenmiş minik uykulu zıplama."""
+    """Satır 4: 06-Sicrama [2, 7, 10, 13, 16] — temizlenmiş minik uykulu zıplama."""
     # Orijinal karelerin zemin hizasını incele: 2 ve 16 yerde, 7/10/13 havada -> güzel yay oluştur!
     idxs = [2, 7, 10, 13, 16]
     lifts = [0, 2, 3, 1, 0]
     frames = []
     for idx, lift in zip(idxs, lifts):
-        raw = raw_codex("06-Sicrama", idx, align_bottom=True, clean=True)
+        raw = raw_kaynak("06-Sicrama", idx, align_bottom=True, clean=True)
         # Ayakların altındaki kopuk kenar çizgilerini temizle
         p = raw.load()
         for x in range(S):
@@ -359,8 +359,8 @@ def make_sit_row():
     idxs = [2, 4, 5, 6, 7, 8, 7, 6]
     frames = []
     for k, idx in enumerate(idxs):
-        f = raw_codex("15-Uyku", idx, align_bottom=False, clean=True)
-        # Sağ üstteki kopuk Codex artıklarını ve eski Z piksellerini temizleyip keskin Z + yıldız çiz!
+        f = raw_kaynak("15-Uyku", idx, align_bottom=False, clean=True)
+        # Sağ üstteki kopuk artıkları ve eski Z piksellerini temizleyip keskin Z + yıldız çiz!
         p = f.load()
         for y in range(0, 18):
             for x in range(25, S):
@@ -624,7 +624,7 @@ def polish_star_chart_frame(im, sparkles=None, alert=False):
 
 
 def make_doll_rows():
-    """Satır 9-10 (16 kare): Cilalı Yıldız Haritası (Codex 14-Yildiz-Haritasi seçkisi + parıltı)."""
+    """Satır 9-10 (16 kare): Cilalı Yıldız Haritası (14-Yildiz-Haritasi seçkisi + parıltı)."""
     # 0-4: açma; 5-12: uykulu inceleme + yıldız parıltıları + kısa '!!'; 13-15: rulo yapıp kaldırma
     idxs = [
         6, 9, 48, 39, 42,
@@ -635,7 +635,7 @@ def make_doll_rows():
     for k, idx in enumerate(idxs):
         # 57 yoksa 56 kullan
         idx = min(idx, meta["clips"]["14-Yildiz-Haritasi"]["count"] - 1)
-        f = raw_codex("14-Yildiz-Haritasi", idx, clean=True)
+        f = raw_kaynak("14-Yildiz-Haritasi", idx, clean=True)
         # Kenardan taşmış gereksiz noktaları sil
         if k in (4, 5, 6, 7):
             f = polish_star_chart_frame(f, sparkles=[(7 + (k % 2), 14, 0), (24, 15, 0)])
@@ -652,12 +652,12 @@ def make_doll_rows():
 
 
 def run_right_upper(body_cut_y=24):
-    """Layla'nın GERÇEK Codex 3/4 sağa dönük 02-Saga-Yuru[2] kapüşonlu baş + yıldızlı pelerin + altın şerit gövdesi!"""
-    return raw_codex("02-Saga-Yuru", 2, clean=True).crop((0, 0, S, body_cut_y))
+    """Layla'nın 3/4 sağa dönük 02-Saga-Yuru[2] kapüşonlu baş + yıldızlı pelerin + altın şerit gövdesi."""
+    return raw_kaynak("02-Saga-Yuru", 2, clean=True).crop((0, 0, S, body_cut_y))
 
 
 def run_right_full():
-    return raw_codex("02-Saga-Yuru", 0, clean=True)
+    return raw_kaynak("02-Saga-Yuru", 0, clean=True)
 
 
 def shear_forward(im, pivot_y=22, slope=0.14):
@@ -759,7 +759,7 @@ def draw_sleepy_arm_sleeve(im, x0, y0, x1, y1):
 
 
 def make_dash_row():
-    """Satır 11: Layla'nın GERÇEK Codex 3/4 sağa dönük RunRight gövdesiyle tutarlı UYURGEZER Kayan-Yıldız Süzülüşü!"""
+    """Satır 11: Layla'nın 3/4 sağa dönük RunRight gövdesiyle tutarlı uyurgezer Kayan-Yıldız Süzülüşü."""
     base_upper = strip_back_tail(close_eyes_layla(run_right_upper(24)), max_x=11, min_y=13)
     base_full = close_eyes_layla(run_right_full())
     frames = []
@@ -815,7 +815,7 @@ def make_dash_row():
 
 
 def draw_cloud_float_right(mode, phase_i=0):
-    """Satır 12 (ClimbRight): Layla'nın GERÇEK Codex RunRight[2] baş/kapüşon/gövdesi +
+    """Satır 12 (ClimbRight): Layla'nın RunRight[2] baş/kapüşon/gövdesi +
     tucked sitting beyaz elbise/altın terlikler — view.rs bulutunun ÜSTÜNE (y=28..29) kusursuz oturur!
     """
     base_upper = strip_back_tail(run_right_upper(23), max_x=11, min_y=13)
@@ -968,9 +968,9 @@ def make_float_rows():
 
 
 def build_rows():
-    idle_frames = [raw_codex("01-Bekleme", i) for i in [0, 3, 5, 7, 9, 13]]
-    run_right = [raw_codex("02-Saga-Yuru", i) for i in range(0, 16, 2)]
-    run_left = [raw_codex("03-Sola-Yuru", i) for i in range(0, 16, 2)]
+    idle_frames = [raw_kaynak("01-Bekleme", i) for i in [0, 3, 5, 7, 9, 13]]
+    run_right = [raw_kaynak("02-Saga-Yuru", i) for i in range(0, 16, 2)]
+    run_left = [raw_kaynak("03-Sola-Yuru", i) for i in range(0, 16, 2)]
     wave = make_wave_row()
     jump = make_jump_row()
     sit = make_sit_row()
