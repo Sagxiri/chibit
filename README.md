@@ -30,7 +30,7 @@ Chibit puts a small pixel character on your desktop. It walks along the taskbar,
 
 ## Characters
 
-<img src="belgeler/gorsel/chiori.gif" alt="Chiori calls her doll and swings her blade" width="150" align="left">
+<img src="belgeler/gorsel/chiori.gif" alt="Chiori calls her doll and swings her blade" width="164" align="left">
 
 ### Chiori
 Calm, curious, sharp-tongued tailor. Calls her doll, suggests outfits, climbs by rope.
@@ -39,28 +39,28 @@ On Windows she also explores on her own: she walks into desktop folders and carr
 
 <br clear="left">
 
-<img src="belgeler/gorsel/layla.gif" alt="Layla opens a star chart, then falls asleep" width="150" align="left">
+<img src="belgeler/gorsel/layla.gif" alt="Layla opens a star chart, then falls asleep" width="164" align="left">
 
 ### Layla
 Always short on sleep. Reads her star chart, keeps you company for a 40-minute study session, dozes off in daylight and travels on a small cloud.
 
 <br clear="left">
 
-<img src="belgeler/gorsel/nilou.gif" alt="Nilou dances" width="150" align="left">
+<img src="belgeler/gorsel/nilou.gif" alt="Nilou dances" width="164" align="left">
 
 ### Nilou
 Cheerful and restless. Has a 24-frame dance of her own, plays hide-and-seek and hops up on steps of water.
 
 <br clear="left">
 
-<img src="belgeler/gorsel/saber.gif" alt="Saber eats, then swings her sword" width="150" align="left">
+<img src="belgeler/gorsel/saber.gif" alt="Saber eats, then swings her sword" width="164" align="left">
 
 ### Saber
 Serious, except about food. Greets you when picked, eats on request, swings her sword with both hands and flies on a gold and green trail.
 
 <br clear="left">
 
-<img src="belgeler/gorsel/skirk.gif" alt="Skirk crosses her blades and floats" width="150" align="left">
+<img src="belgeler/gorsel/skirk.gif" alt="Skirk crosses her blades and floats" width="164" align="left">
 
 ### Skirk
 Cold and brief. Trains with two blades, runs a 25-minute focus timer, sleeps in mid-air and flies instead of climbing.
@@ -69,12 +69,12 @@ Cold and brief. Trains with two blades, runs a 25-minute focus timer, sleeps in 
 
 ## What you can do
 
-| | |
+| Action | Result |
 |---|---|
-| **Right-click** | Menu: games, chat, settings, character picker |
-| **Drag** | Hold, carry, throw |
-| **Hover** | Pet |
-| **Tray icon** | Left-click shows or hides, right-click opens the menu |
+| Right-click | Opens the menu: games, chat, settings, character picker |
+| Drag | Picks the character up; let go while moving to throw it |
+| Move the mouse over it | Pets it |
+| Tray icon | Left-click shows or hides it, right-click opens the menu |
 
 There is ball, tag and hide-and-seek, plus reactions to a fast mouse, a new window or your return after a break. On Windows the characters also dance when music plays.
 

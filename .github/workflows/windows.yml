@@ -2,7 +2,7 @@ name: Windows
 
 on:
   push:
-    branches: [main, yazilim, vitrin]
+    branches: [main, yazilim]
   pull_request:
 
 permissions:

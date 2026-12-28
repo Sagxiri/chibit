@@ -9,6 +9,8 @@ from marka import GOK, HEDEF, LACIVERT, SARI
 
 KARE_EN, KARE_BOY, AYAK = 192, 208, 203
 EN, BOY, CUBUK = 216, 232, 16
+SAG, ALT = 20, 14  # yazıyla arasındaki saydam boşluk
+BOS = (255, 0, 255)
 
 # (satır, ilk kare, kare sayısı, kare başına ms, tekrar)
 BEKLE = (0, 0, 6, 180, 1)
@@ -38,13 +40,18 @@ def kareler(ad):
 
 def kaydet(ad):
     hepsi = list(kareler(ad))
-    serit = Image.new("RGB", (EN * len(hepsi), BOY))
+    serit = Image.new("RGB", (EN * len(hepsi), BOY + 1), BOS)
     for i, (im, _) in enumerate(hepsi):
         serit.paste(im, (i * EN, 0))
     palet = serit.quantize(128, dither=Image.Dither.NONE)
-    resimler = [im.quantize(palette=palet, dither=Image.Dither.NONE) for im, _ in hepsi]
+    saydam = palet.getpixel((0, BOY))
+    resimler = []
+    for im, _ in hepsi:
+        tam = Image.new("RGB", (EN + SAG, BOY + ALT), BOS)
+        tam.paste(im, (0, 0))
+        resimler.append(tam.quantize(palette=palet, dither=Image.Dither.NONE))
     yol = HEDEF / f"{ad}.gif"
-    resimler[0].save(yol, save_all=True, append_images=resimler[1:], duration=[ms for _, ms in hepsi], loop=0, optimize=True)
+    resimler[0].save(yol, save_all=True, append_images=resimler[1:], duration=[ms for _, ms in hepsi], loop=0, transparency=saydam, disposal=1, optimize=False)
     print(yol.name, len(hepsi), "kare", yol.stat().st_size)
 
 

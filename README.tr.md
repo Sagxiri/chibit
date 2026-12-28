@@ -27,7 +27,7 @@ Chibit masaüstüne küçük bir piksel karakter koyar. Görev çubuğunda yür�
 
 ## Karakterler
 
-<img src="belgeler/gorsel/chiori.gif" alt="Chiori bebeğini çağırıyor ve kılıcını savuruyor" width="150" align="left">
+<img src="belgeler/gorsel/chiori.gif" alt="Chiori bebeğini çağırıyor ve kılıcını savuruyor" width="164" align="left">
 
 ### Chiori
 Sakin, meraklı, sivri dilli terzi. Bebeğini çağırır, kombin önerir, iple tırmanır.
@@ -36,28 +36,28 @@ Windows'ta kendi başına da keşfe çıkar: masaüstündeki klasörlere girer, 
 
 <br clear="left">
 
-<img src="belgeler/gorsel/layla.gif" alt="Layla yıldız haritasını açıyor, sonra uyuyor" width="150" align="left">
+<img src="belgeler/gorsel/layla.gif" alt="Layla yıldız haritasını açıyor, sonra uyuyor" width="164" align="left">
 
 ### Layla
 Hep uykusuz. Yıldız haritasına bakar, 40 dakikalık derste sana eşlik eder, gündüz de uyuklar, küçük bir bulutla gezer.
 
 <br clear="left">
 
-<img src="belgeler/gorsel/nilou.gif" alt="Nilou dans ediyor" width="150" align="left">
+<img src="belgeler/gorsel/nilou.gif" alt="Nilou dans ediyor" width="164" align="left">
 
 ### Nilou
 Neşeli, yerinde duramaz. Kendine ait 24 karelik dansı var, saklambaç oynar, su basamaklarından seker.
 
 <br clear="left">
 
-<img src="belgeler/gorsel/saber.gif" alt="Saber yemek yiyor, sonra kılıcını savuruyor" width="150" align="left">
+<img src="belgeler/gorsel/saber.gif" alt="Saber yemek yiyor, sonra kılıcını savuruyor" width="164" align="left">
 
 ### Saber
 Ciddi, ama yemeğe düşkün. Seçilince selam verir, isteyince yemeğini yer, iki elle kılıç savurur, altın ve yeşil iz bırakarak uçar.
 
 <br clear="left">
 
-<img src="belgeler/gorsel/skirk.gif" alt="Skirk kılıçlarını çaprazlıyor ve havada süzülüyor" width="150" align="left">
+<img src="belgeler/gorsel/skirk.gif" alt="Skirk kılıçlarını çaprazlıyor ve havada süzülüyor" width="164" align="left">
 
 ### Skirk
 Soğuk, az konuşur. Çift kılıçla çalışır, 25 dakikalık odak süresi tutar, havada uyur, tırmanmak yerine uçar.
@@ -66,12 +66,12 @@ Soğuk, az konuşur. Çift kılıçla çalışır, 25 dakikalık odak süresi tu
 
 ## Kullanım
 
-| | |
+| Hareket | Sonuç |
 |---|---|
-| **Sağ tık** | Menü: oyunlar, sohbet, ayarlar, karakter seçimi |
-| **Sürükle** | Tut, taşı, fırlat |
-| **Üzerinde gezdir** | Okşa |
-| **Tepsi simgesi** | Sol tık açıp kapatır, sağ tık menüyü açar |
+| Sağ tık | Menüyü açar: oyunlar, sohbet, ayarlar, karakter seçimi |
+| Sürükle | Karakteri tutar; hareket ederken bırakırsan fırlatır |
+| Fareyi üzerinde gezdir | Okşar |
+| Tepsi simgesi | Sol tık gösterir veya gizler, sağ tık menüyü açar |
 
 Top, kovalamaca ve saklambaç var. Hızlı fareye, yeni pencereye ve aradan sonra dönüşüne tepki verir. Windows'ta müzik çalınca dans da eder.
 
