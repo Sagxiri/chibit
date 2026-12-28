@@ -1,5 +1,10 @@
 # Sürüm notları
 
+## 0.5.0 (hazırlanıyor)
+
+### Eklenenler
+- Linux sürümü (64 bit). Masaüstü simgeleriyle oynama ve müziğe kendiliğinden dans etme yalnız Windows'ta var.
+
 ## 0.4.0 (28 Aralık 2026)
 
 ### Eklenenler

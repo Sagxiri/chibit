@@ -1,6 +1,8 @@
 # Modüller
 
-Windows 11 masaüstü karakteri. Rust + `windows` crate, ağ erişimi yok, web görünümü yok.
+Rust ile yazılmış masaüstü karakteri; ağ erişimi yok, web görünümü yok.
+
+Mantık iki sistemde de aynıdır. Sisteme bağlı kod `<modül>/win.rs` ve `<modül>/linux.rs` dosyalarındadır (`window`, `world`, `desktop`, `bubble`, `panel`, `text`); ikisi de aynı işlevleri verir. Windows tarafı `windows` crate'ini, Linux tarafı X11'i (`x11rb`, ortak bağlantı `x11.rs`) kullanır. `system.rs`: tek kopya, hata penceresi, açılışta başlama, ayar klasörü.
 Ortak türler `src/types.rs`. Aynı dosyada aynı anda iki kişi çalışmasın; `types.rs` ve `main.rs` herkesi etkiler, değiştirmeden önce haber ver.
 Kullanıcıya görünen metin Türkçe. Yorumlar az ve Türkçe. `unwrap` yalnız testlerde.
 

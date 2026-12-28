@@ -4,10 +4,18 @@ Masaüstünde yaşayan piksel karakterler. Görev çubuğunda yürür, pencerele
 
 ## Kurulum
 
-1. [Son sürümden](https://github.com/Sagxiri/masaustu-karakter-v2/releases/latest) `MasaustuKarakter.exe` dosyasını indir.
-2. Çift tıkla.
+Dosyalar [son sürümde](https://github.com/Sagxiri/masaustu-karakter-v2/releases/latest).
 
-Windows 10 veya 11 (64 bit) gerekir. Program imzasız olduğu için Windows uyarabilir: **Ek bilgi > Yine de çalıştır**.
+**Windows 10 ve 11 (64 bit):** `MasaustuKarakter.exe` dosyasını indir, çift tıkla. Program imzasız olduğu için Windows uyarabilir: **Ek bilgi > Yine de çalıştır**.
+
+**Linux (64 bit):** `MasaustuKarakter-linux-x86_64.tar.gz` dosyasını indir, indirdiğin klasörde çalıştır:
+
+```sh
+tar xzf MasaustuKarakter-linux-x86_64.tar.gz
+./masaustu-karakter
+```
+
+X11 veya XWayland gerekir. Linux'ta masaüstü simgeleriyle oynamaz ve müziğe kendiliğinden dans etmez. Wayland'de yalnız X11 ile çalışan pencerelerin üstüne çıkabilir. GNOME'da tepsi simgesi için AppIndicator eklentisi gerekir; eklenti yoksa gizlenen karakter, programı yeniden açınca geri gelir.
 
 ## Kullanım
 
@@ -25,7 +33,7 @@ Windows 10 veya 11 (64 bit) gerekir. Program imzasız olduğu için Windows uyar
 | Nilou | Enerjik, dans etmeyi sever | Su basamaklarıyla |
 | Skirk | Soğuk, az konuşur | Uçarak |
 
-Kaldırmak için menüden **Tamamen kapat** de, exe dosyasını ve `%LOCALAPPDATA%\MasaustuKarakterV2` klasörünü sil. "Açılışta tepside beklesin" açıksa önce onu kapat.
+Kaldırmak için menüden **Tamamen kapat** de, programı ve ayar klasörünü sil: Windows'ta `%LOCALAPPDATA%\MasaustuKarakterV2`, Linux'ta `~/.local/share/masaustu-karakter`. "Açılışta tepside beklesin" açıksa önce onu kapat.
 
 ## Gizlilik
 

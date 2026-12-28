@@ -16,6 +16,18 @@ Copy-Item target/x86_64-pc-windows-gnullvm/release/masaustu-karakter.exe .
 
 Açmadan önce tepsideki eski kopyayı "Tamamen kapat" ile kapat; program tek kopya çalışır.
 
+### Linux'ta derleme
+`rust-toolchain.toml` ve `.cargo/config.toml` Windows araçlarını seçer; ikisi de komutta değiştirilir. `lld` ve `rustup` yeter.
+
+```sh
+export RUSTUP_TOOLCHAIN=stable
+rustup target add x86_64-unknown-linux-musl
+cargo test --target x86_64-unknown-linux-musl
+cargo build --release --features paket --target x86_64-unknown-linux-musl
+```
+
+Testler bir ekran ister; ekransız makinede başına `xvfb-run -a` ekle. `araclar/linux_dene.py` programı sanal ekranda baştan sona dener ve resimlerini kaydeder.
+
 ### Değişiklik gönderme
 1. `git pull` ile son hali al.
 2. `git switch -c kisa-bir-ad` ile kendi dalını aç. `main` dalına doğrudan yazma.
@@ -94,9 +106,10 @@ Saatin yanındaki simgeye sol tık karakteri açıp kapatır (çift tık tek say
 Monitör bilgisi 1,5 saniye bellekte tutulur, simge resimleri yalnız gerekince okunur. Gizliyken ve tam ekranda çizim durur.
 
 ## Paketleme
-`araclar/paketle.ps1` tek dosyalık `paket/MasaustuKarakter.exe` programını hazırlar. Ayarlar `%LOCALAPPDATA%\MasaustuKarakterV2` altında oluşur.
+`araclar/paketle.ps1` Windows'ta iki paketi de hazırlar: `paket/MasaustuKarakter.exe` ve `paket/MasaustuKarakter-linux-x86_64.tar.gz`. Ayarlar Windows'ta `%LOCALAPPDATA%\MasaustuKarakterV2`, Linux'ta `~/.local/share/masaustu-karakter` altında oluşur.
 
 ## Sınırlar
 - Oturma karelerinde gözler kapalı; mesajı ayakta verir.
 - Birden çok monitör ve %100 dışındaki ekran ölçeği gerçek ekranda denenmedi.
 - Menü açıkken gezmez, yanında bekler.
+- Linux'ta menüye ölü tuşlarla (^, ¨) ve giriş yöntemleriyle yazılamaz; bütün ekranlar aynı ölçekte sayılır.

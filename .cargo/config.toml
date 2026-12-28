@@ -7,3 +7,7 @@ target = "x86_64-pc-windows-gnullvm"
 # LLVM-MinGW'nin bin klasörü PATH içinde olmalı (README: Derleme).
 linker = "x86_64-w64-mingw32-clang"
 rustflags = ["-Ctarget-feature=+crt-static"]
+
+# Linux programı Windows'ta da derlenir: durağan musl, ayrı bir derleyici gerekmez.
+[target.x86_64-unknown-linux-musl]
+linker = "rust-lld"
