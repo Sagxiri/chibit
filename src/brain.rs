@@ -3241,9 +3241,9 @@ mod tests {
                 b.dances = n == Nature::Cheerful;
                 w.cursor = (1200.0, 780.0);
                 b.tick(DT, &w, &[Input::Nap], s);
-                (0..(3.0 / DT) as u32).for_each(|_| drop(b.tick(DT, &w, &[], s)));
+                (0..(3.0 / DT) as u32).for_each(|_| _ = b.tick(DT, &w, &[], s));
                 b.tick(DT, &w, &[Input::Nap], s);
-                (0..(1.0 / DT) as u32).for_each(|_| drop(b.tick(DT, &w, &[], s)));
+                (0..(1.0 / DT) as u32).for_each(|_| _ = b.tick(DT, &w, &[], s));
                 b.tick(DT, &w, &[Input::Come], s);
                 let from = b.x;
                 let mut far = 0.0f32;

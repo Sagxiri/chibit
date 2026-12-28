@@ -5,6 +5,9 @@
 ### Eklenenler
 - Linux sürümü (64 bit). Masaüstü simgeleriyle oynama ve müziğe kendiliğinden dans etme yalnız Windows'ta var.
 
+### Düzeltmeler
+- "Yanıma gel" denince karakter bazen olduğu yerde kalıyordu.
+
 ## 0.4.0 (28 Aralık 2026)
 
 ### Eklenenler

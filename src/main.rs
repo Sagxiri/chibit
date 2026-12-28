@@ -425,6 +425,8 @@ fn run() -> Result<(), String> {
                             }
                         }
                         MenuCmd::Do(i) => {
+                            // Dururken imleç seyrek okunur; eski yeri karakteri yanıltmasın.
+                            world.cursor = window::cursor();
                             let away = matches!(i, Input::Come | Input::Ball | Input::Seek | Input::Game);
                             leave |= inside.is_some() && away;
                             if i == Input::Ball {
