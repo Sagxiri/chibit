@@ -3228,6 +3228,33 @@ mod tests {
         assert_eq!(b.come, 0.0);
     }
 
+    #[test]
+    fn comes_down_after_being_woken_on_a_window() {
+        let mut w = world();
+        w.areas = vec![Rect { left: 0.0, top: 0.0, right: 1280.0, bottom: 800.0 }];
+        w.surfaces = vec![surf(0, 0.0, 1280.0, 800.0), surf(7, 300.0, 786.0, 380.0)];
+        for n in [Nature::Curious, Nature::Cheerful, Nature::Drowsy, Nature::Stern] {
+            for s in [0.5, 0.7, 1.0] {
+                let mut b = settled(&w, 640.0, 300.0);
+                b.set_nature(n);
+                b.rise = way_of(n);
+                b.dances = n == Nature::Cheerful;
+                w.cursor = (1200.0, 780.0);
+                b.tick(DT, &w, &[Input::Nap], s);
+                (0..(3.0 / DT) as u32).for_each(|_| drop(b.tick(DT, &w, &[], s)));
+                b.tick(DT, &w, &[Input::Nap], s);
+                (0..(1.0 / DT) as u32).for_each(|_| drop(b.tick(DT, &w, &[], s)));
+                b.tick(DT, &w, &[Input::Come], s);
+                let from = b.x;
+                let mut far = 0.0f32;
+                for _ in 0..(10.0 / DT) as u32 {
+                    b.tick(DT, &w, &[], s);
+                    far = far.max((b.x - from).abs());
+                }
+                assert!(far > 200.0, "{n:?} {s}: {far} {:?}", b.state);
+            }
+        }
+    }
     fn with_icon() -> World {
         let mut w = world();
         w.icons.push(crate::types::IconSpot { id: -5, left: 20.0, right: 96.0, y: 300.0, folder: true });

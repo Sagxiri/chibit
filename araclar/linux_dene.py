@@ -39,6 +39,9 @@ class Deneme:
         self.ad = "saydam" if birlestirici else "duz"
         self.env = dict(os.environ, DISPLAY=f":{no}", XDG_DATA_HOME=tempfile.mkdtemp(), XDG_CONFIG_HOME=tempfile.mkdtemp())
         self.env.pop("WAYLAND_DISPLAY", None)
+        if not birlestirici:
+            # Durum kaydı; menünün odak kaybında kapanmasını kapattığı için yalnız birinde.
+            self.env["KARAKTER_DENEME"] = str(KLASOR / "duz-kayit.txt")
         self.surecler = []
         self.ac("Xvfb", f":{no}", "-screen", "0", "1280x800x24", "-nolisten", "tcp")
         self.d = bekle(self.baglan, 10)
@@ -121,6 +124,7 @@ class Deneme:
     def calistir(self):
         hata = open(KLASOR / f"{self.ad}-hata.txt", "w")
         p = subprocess.Popen([PROGRAM], env=self.env, stderr=hata)
+        acildi = time.time()
         self.surecler.append(p)
         k = bekle(self.karakter, 15)
         denetle(f"{self.ad}: karakter göründü", k is not None, k and k[1:5])
@@ -179,6 +183,7 @@ class Deneme:
         denetle(f"{self.ad}: Escape menüyü kapattı", bool(bekle(lambda: self.menu() is None, 3)))
 
         # Uyandırılıp çağrılınca pencereden iner ve yürür; o sırada işlemci ve bellek.
+        print(f"       {self.ad}: uyandırma {time.time() - acildi:.1f}. saniyede", flush=True)
         self.komut(9)
         time.sleep(1)
         self.fare(1200, 780)
