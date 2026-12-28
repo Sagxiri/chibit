@@ -161,7 +161,10 @@ class Deneme:
             time.sleep(0.02)
         time.sleep(0.4)
         havada = self.karakter()
-        denetle(f"{self.ad}: fareyle taşındı", havada is not None and havada[2] < k[2] - 100, (k[2], havada and havada[2]))
+        # Baştan pencerenin üstünde olabilir; yükselmesine değil, imlecin yanına gelmesine bakılır.
+        tasindi = (havada is not None and abs(havada[1] + havada[3] / 2 - 640) < 40 and havada[2] < 200 < havada[2] + havada[4]
+                   and abs(havada[1] - k[1]) + abs(havada[2] - k[2]) > 40)
+        denetle(f"{self.ad}: fareyle taşındı", tasindi, (k[1:5], havada and havada[1:5]))
         self.resim("4-tutulurken")
         self.fare(640, 200, 1, False)
         indi = bekle(lambda: (q := self.karakter()) and q[2] > havada[2] + 30, 6)
