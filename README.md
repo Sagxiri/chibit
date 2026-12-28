@@ -1,51 +1,138 @@
-# Chibit
+<div align="center">
 
-Masaüstünde yaşayan piksel karakterler. Görev çubuğunda yürür, pencerelerin üstüne tırmanır, müzik çalınca dans eder, arada laf atar.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="belgeler/gorsel/logo-koyu.svg">
+  <img src="belgeler/gorsel/logo-acik.svg" alt="Chibit" width="420">
+</picture>
 
-## Kurulum
+**Pixel company for your desktop.**
 
-Dosyalar [son sürümde](https://github.com/Sagxiri/chibit/releases/latest).
+English | [Türkçe](README.tr.md)
 
-**Windows 10 ve 11 (64 bit):** `Chibit.exe` dosyasını indir, çift tıkla. Program imzasız olduğu için Windows uyarabilir: **Ek bilgi > Yine de çalıştır**.
+[![Release](https://img.shields.io/github/v/release/Sagxiri/chibit?label=release&color=ffc845&labelColor=1f2a4a)](https://github.com/Sagxiri/chibit/releases/latest)
+![Windows 10/11, Linux X11](https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux%20X11-bfd9f2?labelColor=1f2a4a)
+[![Linux](https://github.com/Sagxiri/chibit/actions/workflows/linux.yml/badge.svg?branch=main)](https://github.com/Sagxiri/chibit/actions/workflows/linux.yml)
+[![Windows](https://github.com/Sagxiri/chibit/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Sagxiri/chibit/actions/workflows/windows.yml)
 
-**Linux (64 bit):** `Chibit-linux-x86_64.tar.gz` dosyasını indir, indirdiğin klasörde çalıştır:
+<a href="https://github.com/Sagxiri/chibit/releases/latest/download/Chibit.exe"><img src="belgeler/gorsel/windows-en.svg" alt="Download for Windows" height="44"></a>
+<a href="https://github.com/Sagxiri/chibit/releases/latest/download/Chibit-linux-x86_64.tar.gz"><img src="belgeler/gorsel/linux-en.svg" alt="Download for Linux" height="44"></a>
+
+<img src="belgeler/gorsel/demo.gif" alt="Chibit running on a desktop: characters walk, ride down from a window, perform and open their menu" width="800">
+
+<sub>Recorded from the running app on Linux.</sub>
+
+</div>
+
+Chibit puts a small pixel character on your desktop. It walks along the taskbar, gets on top of your windows, reacts to your mouse and now and then has something to say. Pick one of five, each with its own temper.
+
+> [!NOTE]
+> The menu, the speech bubbles and the chat are in **Turkish only** for now.
+
+## Characters
+
+<table>
+<tr>
+<td width="180"><img src="belgeler/gorsel/chiori.gif" alt="Chiori calls her doll and swings her blade" width="160"></td>
+<td>
+
+### Chiori
+Calm, curious, sharp-tongued tailor. Calls her doll, suggests outfits, climbs by rope.
+
+On Windows she also explores on her own: she walks into desktop folders and carries icons around.
+
+</td>
+</tr>
+<tr>
+<td width="180"><img src="belgeler/gorsel/layla.gif" alt="Layla opens a star chart, then falls asleep" width="160"></td>
+<td>
+
+### Layla
+Always short on sleep. Reads her star chart, keeps you company for a 40-minute study session, dozes off in daylight and travels on a small cloud.
+
+</td>
+</tr>
+<tr>
+<td width="180"><img src="belgeler/gorsel/nilou.gif" alt="Nilou dances" width="160"></td>
+<td>
+
+### Nilou
+Cheerful and restless. Has a 24-frame dance of her own, plays hide-and-seek and hops up on steps of water.
+
+</td>
+</tr>
+<tr>
+<td width="180"><img src="belgeler/gorsel/saber.gif" alt="Saber eats, then swings her sword" width="160"></td>
+<td>
+
+### Saber
+Serious, except about food. Greets you when picked, eats on request, swings her sword with both hands and flies on a gold and green trail.
+
+</td>
+</tr>
+<tr>
+<td width="180"><img src="belgeler/gorsel/skirk.gif" alt="Skirk crosses her blades and floats" width="160"></td>
+<td>
+
+### Skirk
+Cold and brief. Trains with two blades, runs a 25-minute focus timer, sleeps in mid-air and flies instead of climbing.
+
+</td>
+</tr>
+</table>
+
+## What you can do
+
+| | |
+|---|---|
+| **Right-click** | Menu: games, chat, settings, character picker |
+| **Drag** | Hold, carry, throw |
+| **Hover** | Pet |
+| **Tray icon** | Left-click shows or hides, right-click opens the menu |
+
+There is ball, tag and hide-and-seek, plus reactions to a fast mouse, a new window or your return after a break. On Windows the characters also dance when music plays.
+
+## Under the hood
+
+- **Rust, no web view.** Windows is drawn through the Win32 API, Linux through X11.
+- **About 2 MB to download.** One file with all five characters inside, nothing to install.
+- **Steps aside.** Drawing stops while the character is hidden or a full-screen app is open.
+
+## Privacy
+
+- It does not open, move or delete your files. On Windows it can change where desktop icons sit; you can turn that off in the menu.
+- It does not record sound. On Windows it only reads the output volume level.
+- It makes no network connection unless you write in the chat.
+- **Chat is optional.** It runs the [Claude Code](https://claude.com/product/claude-code) already installed on your computer, without tools, and uses your own quota. It sends what you type, the last 8 exchanges, the time of day and what the character is doing. It cannot see your screen or files.
+
+## Install
+
+**Windows 10 and 11 (64-bit).** Download [`Chibit.exe`](https://github.com/Sagxiri/chibit/releases/latest/download/Chibit.exe) and double-click it. The file is not signed, so Windows may warn you: choose **More info > Run anyway**.
+
+**Linux (64-bit).** Download [`Chibit-linux-x86_64.tar.gz`](https://github.com/Sagxiri/chibit/releases/latest/download/Chibit-linux-x86_64.tar.gz), then:
 
 ```sh
 tar xzf Chibit-linux-x86_64.tar.gz
 ./chibit
 ```
 
-X11 veya XWayland gerekir. Linux'ta masaüstü simgeleriyle oynamaz ve müziğe kendiliğinden dans etmez. Wayland'de yalnız X11 ile çalışan pencerelerin üstüne çıkabilir. GNOME'da tepsi simgesi için AppIndicator eklentisi gerekir; eklenti yoksa gizlenen karakter, programı yeniden açınca geri gelir.
+<details>
+<summary><b>Linux limits</b></summary>
 
-## Kullanım
+- Needs X11 or XWayland. On Wayland it can only stand on windows that run through X11.
+- It does not play with desktop icons and does not dance to music by itself.
+- On GNOME the tray icon needs the AppIndicator extension. Without it, start the program again to bring back a hidden character.
+- This is the first Linux release. Wayland, the tray icon and multiple monitors have not been tested on a real machine.
 
-| | |
-|---|---|
-| **Sağ tık** | Menü: oyunlar, sohbet, ayarlar, karakter seçimi |
-| **Sürükle** | Tut, taşı, fırlat |
-| **Üzerinde gezdir** | Okşa |
-| **Tepsi simgesi** | Sol tık açıp kapatır, sağ tık menüyü açar |
+</details>
 
-| Karakter | Huyu | Yükseğe nasıl çıkar |
-|---|---|---|
-| Chiori | Sakin, meraklı | İple |
-| Layla | Hep uykulu | Bulutla |
-| Nilou | Enerjik, dans etmeyi sever | Su basamaklarıyla |
-| Saber | Ciddi, yemeye düşkün | Uçarak |
-| Skirk | Soğuk, az konuşur | Uçarak |
+**Updating from 0.4.0.** Choose **Tamamen kapat** (Quit) in the old version first. Your settings move over by themselves.
 
-Kaldırmak için menüden **Tamamen kapat** de, programı ve ayar klasörünü sil: Windows'ta `%LOCALAPPDATA%\Chibit`, Linux'ta `~/.local/share/chibit`. "Açılışta tepside beklesin" açıksa önce onu kapat.
+**Uninstall.** If **Açılışta tepside beklesin** (Start in tray) is on, turn it off. Choose **Tamamen kapat**, then delete the program and its settings folder: `%LOCALAPPDATA%\Chibit` on Windows, `~/.local/share/chibit` on Linux.
 
-## Gizlilik
+## Contributing
 
-- Dosyalarını açmaz, taşımaz, silmez. Yalnız masaüstü simgelerinin yerini değiştirebilir; menüden kapatılır.
-- Ses kaydetmez, yalnız hoparlörün ses düzeyini okur.
-- İnternete yalnız sohbet yazınca bağlanır. Sohbet isteğe bağlıdır, bilgisayarında Claude Code kurulu olmasını ister ve kendi kotandan harcar.
+Bug reports and pull requests are welcome in English or Turkish. Start with [CONTRIBUTING.md](CONTRIBUTING.md); report security problems as described in [SECURITY.md](SECURITY.md). Build steps and the character format are in [belgeler/GELISTIRME.md](belgeler/GELISTIRME.md) (Turkish), changes in [DEGISIKLIKLER.md](DEGISIKLIKLER.md) (Turkish).
 
-## Geliştirme
+## License and credits
 
-Rust ile yazıldı. Derleme ve karakter ekleme: [belgeler/GELISTIRME.md](belgeler/GELISTIRME.md). Sürüm notları: [DEGISIKLIKLER.md](DEGISIKLIKLER.md).
-
----
-
-Resmi olmayan bir hayran projesidir; HoYoverse ve TYPE-MOON ile bağlantısı yoktur. Chiori, Layla, Nilou ve Skirk HoYoverse'ün, Saber TYPE-MOON'un karakteridir.
+The **code** is under the [MIT License](LICENSE). The **characters are not**: Chibit is an unofficial, non-commercial fan project with no ties to HoYoverse or TYPE-MOON. Chiori, Layla, Nilou and Skirk belong to HoYoverse, Saber to TYPE-MOON. Details: [NOTICE.md](NOTICE.md).

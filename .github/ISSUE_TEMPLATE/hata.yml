@@ -1,0 +1,48 @@
+name: Bug report / Hata bildirimi
+description: Something does not work as expected / Bir şey beklendiği gibi çalışmıyor
+labels: [bug]
+body:
+  - type: textarea
+    id: ne
+    attributes:
+      label: What happened? / Ne oldu?
+      description: What did you expect instead? A short video or screenshot helps; check it for private information first. / Ne olmasını bekliyordun? Kısa video veya resim işe yarar; önce içinde özel bilgi var mı bak.
+    validations:
+      required: true
+  - type: textarea
+    id: adimlar
+    attributes:
+      label: Steps / Adımlar
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: dropdown
+    id: sistem
+    attributes:
+      label: System / Sistem
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux, X11
+        - Linux, Wayland
+    validations:
+      required: true
+  - type: input
+    id: surum
+    attributes:
+      label: Chibit version / Chibit sürümü
+      placeholder: 0.5.0
+    validations:
+      required: true
+  - type: dropdown
+    id: karakter
+    attributes:
+      label: Character / Karakter
+      options: [All or unsure / Hepsi veya emin değilim, Chiori, Layla, Nilou, Saber, Skirk]
+  - type: input
+    id: ekran
+    attributes:
+      label: Screens and scaling, Linux desktop / Ekranlar, ölçek, Linux masaüstü
+      placeholder: 2 screens, 125%, GNOME 47

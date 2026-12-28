@@ -1,0 +1,31 @@
+name: Windows
+
+on:
+  push:
+    branches: [main, yazilim, vitrin]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  LLVM_MINGW: llvm-mingw-20261215-ucrt-x86_64
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: LLVM-MinGW kur
+        shell: pwsh
+        run: |
+          $surum = $env:LLVM_MINGW.Split("-")[2]
+          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/$surum/$env:LLVM_MINGW.zip" -OutFile "$env:RUNNER_TEMP/llvm.zip"
+          Expand-Archive "$env:RUNNER_TEMP/llvm.zip" $env:RUNNER_TEMP
+          "$env:RUNNER_TEMP/$env:LLVM_MINGW/bin" >> $env:GITHUB_PATH
+      - name: Testler
+        run: cargo test
+      - name: Derle
+        if: ${{ !cancelled() }}
+        run: cargo build --release --features paket

@@ -1,0 +1,11 @@
+name: Suggestion / Öneri
+description: An idea for Chibit / Chibit için bir fikir
+labels: [enhancement]
+body:
+  - type: textarea
+    id: fikir
+    attributes:
+      label: What would you like? / Ne istersin?
+      description: What would it make better? / Neyi daha iyi yapardı?
+    validations:
+      required: true
