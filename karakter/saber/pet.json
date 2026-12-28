@@ -5,6 +5,6 @@
   "greeting": "Benim ustam sen misin?",
   "spritesheetPath": "spritesheet.png",
   "license": "unspecified",
-  "rise": "rope",
+  "rise": "glide",
   "climb": true
 }
