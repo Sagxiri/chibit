@@ -200,6 +200,19 @@ class Deneme:
         denetle(f"{self.ad}: çağrılınca geldi", len(yerler) > 5)
         self.resim("7-gezerken")
 
+        # İmleç uzaklaşır uzaklaşmaz çağrılır: eski yerine bakıp olduğu yerde kalmamalı.
+        gelen = 0
+        for _ in range(8):
+            q = self.karakter()
+            orta = q[1] + q[3] / 2
+            self.fare(orta, q[2] + q[4] / 2)
+            time.sleep(1.1)
+            self.fare(1200 if orta < 640 else 80, 780)
+            self.komut(6)
+            gelen += bool(bekle(lambda: (r := self.karakter()) and abs(r[1] + r[3] / 2 - orta) > 80, 3))
+            time.sleep(1.5)
+        denetle(f"{self.ad}: her çağrılışta geldi", gelen == 8, f"{gelen}/8")
+
         self.komut(3)
         denetle(f"{self.ad}: gizlendi", bool(bekle(lambda: self.karakter() is None, 3)))
         self.komut(31)

@@ -3255,6 +3255,7 @@ mod tests {
             }
         }
     }
+
     fn with_icon() -> World {
         let mut w = world();
         w.icons.push(crate::types::IconSpot { id: -5, left: 20.0, right: 96.0, y: 300.0, folder: true });
