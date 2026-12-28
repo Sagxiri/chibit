@@ -865,6 +865,11 @@ impl Brain {
             // Yolun yarısında karakter değişti: yeni gelen yere iner.
             self.fall(0.0, 0.0, false);
         }
+        // Öncekinin dansı ve gösterisi yeni gelene kalmaz.
+        self.solo = false;
+        if matches!(self.state, State::Dance | State::Doll | State::Dash | State::Play | State::Move { .. }) {
+            self.enter(State::Idle, 1.0);
+        }
     }
 
     /// Hedefin altına bu kadar yaklaşınca çıkmaya başlar.
@@ -3226,6 +3231,21 @@ mod tests {
         let got = reactions(&mut b, &w, Input::Come, 20.0);
         assert!(got.contains(&Reaction::Hello), "{got:?}");
         assert_eq!(b.come, 0.0);
+    }
+
+    #[test]
+    fn a_new_character_does_not_finish_the_old_dance() {
+        let w = world();
+        let mut b = settled(&w, 900.0, 900.0);
+        b.set_nature(Nature::Cheerful);
+        b.dances = true;
+        b.tick(DT, &w, &[Input::Show(Trick::Dance)], 1.0);
+        assert_eq!(run(&mut b, &w, 2.0).act, Act::Dance);
+        b.set_nature(Nature::Stern);
+        b.dances = false;
+        let p = b.tick(DT, &w, &[], 1.0);
+        assert!(p.can_talk && p.act == Act::Stand, "{p:?}");
+        assert_eq!(b.tick(DT, &w, &[Input::TalkStart], 1.0).anim, Anim::Talk);
     }
 
     #[test]

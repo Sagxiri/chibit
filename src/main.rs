@@ -412,9 +412,6 @@ fn run() -> Result<(), String> {
                                 effects.clear();
                                 settings.character = c.id.clone();
                                 greet = c.greeting.clone().map(|t| (t, now + Duration::from_secs(8)));
-                                if greet.is_some() && last_pose.is_some_and(|p| p.sleeping) {
-                                    inputs.push(Input::Click);
-                                }
                                 painter.reset();
                             }
                         }
@@ -600,7 +597,8 @@ fn run() -> Result<(), String> {
             greet = None;
         }
         if shown
-            && last_pose.is_some_and(|p| p.can_talk)
+            // Oturuyorsa veya uyuyorsa söz söylemek için kalkar.
+            && last_pose.is_some_and(|p| p.can_talk || p.anim == Anim::Sit)
             && bubble_until.is_none()
             && let Some((text, _)) = greet.take()
         {

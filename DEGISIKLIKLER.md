@@ -9,6 +9,7 @@
 
 ### Düzeltmeler
 - "Yanıma gel" denince karakter bazen olduğu yerde kalıyordu.
+- Dans sırasında karakter değişince yeni gelen, dansı yana eğilerek sürdürüyordu.
 
 ## 0.4.0 (28 Aralık 2026)
 

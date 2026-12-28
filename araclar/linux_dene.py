@@ -146,6 +146,11 @@ class Deneme:
         self.komut(28)
         time.sleep(3)
         self.resim("3-dans")
+        self.komut(103)
+        time.sleep(1)
+        self.resim("3-selam")
+        self.komut(102)
+        time.sleep(0.5)
 
         # Sürükle ve bırak: yukarı taşınır, bırakınca altındaki pencerenin üstüne iner.
         k = self.karakter()
