@@ -4,9 +4,11 @@
 ### Kurulum
 1. [Git](https://git-scm.com/download/win) ve [Rust](https://rustup.rs). Rust, Visual Studio araçlarını sorarsa gerekmez; geç.
 2. [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases): adı `ucrt-x86_64.zip` ile biten dosyayı indir, bir klasöre çıkar, içindeki `bin` klasörünü Windows'un PATH ayarına ekle. Yeni bir terminal aç.
-3. Depoyu indir ve derle. Doğru Rust sürümü ilk derlemede kendiliğinden iner.
+3. Depoyu indir ve derle.
 
 ```powershell
+rustup toolchain install stable-x86_64-pc-windows-gnullvm --force-non-host
+$env:RUSTUP_TOOLCHAIN = "stable-x86_64-pc-windows-gnullvm"
 git clone https://github.com/Sagxiri/chibit.git
 cd chibit
 cargo test

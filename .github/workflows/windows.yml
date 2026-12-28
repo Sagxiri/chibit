@@ -9,6 +9,8 @@ permissions:
   contents: read
 
 env:
+  # rust-toolchain.toml içindeki ad, varsayılanı MSVC olan rustup'ta kabul edilmiyor.
+  RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-gnullvm
   LLVM_MINGW: llvm-mingw-20261215-ucrt-x86_64
 
 jobs:
@@ -24,6 +26,8 @@ jobs:
           Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/$surum/$env:LLVM_MINGW.zip" -OutFile "$env:RUNNER_TEMP/llvm.zip"
           Expand-Archive "$env:RUNNER_TEMP/llvm.zip" $env:RUNNER_TEMP
           "$env:RUNNER_TEMP/$env:LLVM_MINGW/bin" >> $env:GITHUB_PATH
+      - name: Rust kur
+        run: rustup toolchain install stable-x86_64-pc-windows-gnullvm --profile minimal --force-non-host
       - name: Testler
         run: cargo test
       - name: Derle
