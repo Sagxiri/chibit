@@ -143,7 +143,7 @@ class Deneme:
         time.sleep(3)
         self.resim("3-dans")
 
-        # Sürükle ve bırak: yukarı taşınır, bırakınca yere iner.
+        # Sürükle ve bırak: yukarı taşınır, bırakınca altındaki pencerenin üstüne iner.
         k = self.karakter()
         x, y = self.govde(k)
         self.fare(x, y, 1)
@@ -155,7 +155,7 @@ class Deneme:
         denetle(f"{self.ad}: fareyle taşındı", havada is not None and havada[2] < k[2] - 100, (k[2], havada and havada[2]))
         self.resim("4-tutulurken")
         self.fare(640, 200, 1, False)
-        indi = bekle(lambda: (q := self.karakter()) and q[2] > havada[2] + 60, 6)
+        indi = bekle(lambda: (q := self.karakter()) and q[2] > havada[2] + 30, 6)
         denetle(f"{self.ad}: bırakınca indi", bool(indi))
         time.sleep(1.5)
         self.resim("5-indi")
@@ -178,8 +178,11 @@ class Deneme:
         self.tus("Escape")
         denetle(f"{self.ad}: Escape menüyü kapattı", bool(bekle(lambda: self.menu() is None, 3)))
 
-        # Kendi kendine gezerken işlemci ve bellek.
-        self.fare(5, 5)
+        # Uyandırılıp çağrılınca pencereden iner ve yürür; o sırada işlemci ve bellek.
+        self.komut(9)
+        time.sleep(1)
+        self.fare(1200, 780)
+        self.komut(6)
         once, t = self.islemci(p.pid), time.time()
         yerler = set()
         while time.time() - t < 10:
@@ -189,6 +192,7 @@ class Deneme:
             time.sleep(0.2)
         yuk = (self.islemci(p.pid) - once) / (time.time() - t) * 100
         print(f"       {self.ad}: tek çekirdeğin %{yuk:.1f}'i, {self.bellek(p.pid)} MB, {len(yerler)} ayrı yer", flush=True)
+        denetle(f"{self.ad}: çağrılınca geldi", len(yerler) > 5)
         self.resim("7-gezerken")
 
         self.komut(3)
