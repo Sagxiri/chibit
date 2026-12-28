@@ -1,11 +1,11 @@
 # Sürüm notları
 
-## 0.5.0 (hazırlanıyor)
+## 0.5.0 (28 Aralık 2026)
 
 Programın adı artık Chibit. 0.4.0'daki ayarlar ilk açılışta kendiliğinden taşınır; önce eski programı "Tamamen kapat" ile kapat.
 
 ### Eklenenler
-- Yeni karakter: Saber. Menüden seçilince selam verir, uçar, "Yemek ye" deyince ekmeğini çıkarıp yer.
+- Yeni karakter: Saber. Menüden seçilince selam verir, uçar, iki elle kılıç savurur, "Yemek ye" deyince ekmeğini çıkarıp yer.
 - Skirk'in bütün hareketleri yeniden çizildi: çift kılıç, havada uyuma, yarığa girip çıkma.
 - Linux sürümü (64 bit). Masaüstü simgeleriyle oynama ve müziğe kendiliğinden dans etme yalnız Windows'ta var.
 
