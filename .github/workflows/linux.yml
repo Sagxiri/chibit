@@ -28,8 +28,10 @@ jobs:
       - name: Testler
         run: xvfb-run -a cargo test --target "$CARGO_TARGET"
       - name: Derle
+        if: ${{ !cancelled() }}
         run: cargo build --release --features paket --target "$CARGO_TARGET"
       - name: Ekranda dene
+        if: ${{ !cancelled() }}
         run: /usr/bin/python3 araclar/linux_dene.py "target/$CARGO_TARGET/release/masaustu-karakter" resimler
       - uses: actions/upload-artifact@v4
         if: always()

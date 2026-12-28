@@ -945,7 +945,9 @@ mod tests {
                 assert!(apart, "{} / {}", a.label, b.label);
             }
         }
-        assert_eq!(items.len(), 1 + 6 + 3 + 3 + 3 + 3 + 2);
+        // Simge işleri ve izni yalnız Windows'ta var.
+        let desk = if cfg!(windows) { 3 + 1 } else { 0 };
+        assert_eq!(items.len(), 1 + 6 + desk + 2 + 3 + 3 + 2);
         // Her huyun düğmeleri çalışır ve hepsinde gel ile uyut bulunur.
         for n in [Nature::Plain, Nature::Curious, Nature::Stern, Nature::Graceful, Nature::Cheerful, Nature::Drowsy] {
             for busy in [false, true] {

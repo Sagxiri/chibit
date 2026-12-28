@@ -215,7 +215,9 @@ fn safe_join(dir: &Path, rel: &str) -> Result<PathBuf, String> {
     let path = Path::new(rel);
     let plain = path
         .components()
-        .all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
+        .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+        // Windows yolu Linux'ta sıradan bir ad sayılır; orada da kabul edilmez.
+        && (cfg!(windows) || !rel.contains('\\'));
     // ':' sürücü harfi ve gizli veri akışı yollarını da kapatır.
     if rel.is_empty() || rel.contains(':') || !plain {
         return Err(outside());
