@@ -153,6 +153,13 @@ pub struct Character {
     pub dances: bool,
     /// Yükseğe çıkma biçimi; olağanı iptir.
     pub rise: Rise,
+    /// `"greeting"`: menüden seçilince söylediği söz.
+    pub greeting: Option<String>,
+}
+
+/// Karakter dosyasından gelen, ekranda gösterilecek kısa metin.
+fn plain(text: &str, max: usize) -> String {
+    text.chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
 /// `karakter` klasöründe pet.json bulunan alt klasörler, ada göre sıralı.
@@ -166,20 +173,18 @@ pub fn list(root: &Path) -> Vec<Character> {
             let json = read_limited(&e.path().join("pet.json"), MAX_JSON, "pet.json").ok()?;
             let json = json.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&json);
             let value: serde_json::Value = serde_json::from_slice(json).ok()?;
-            let name: String = value
-                .get("displayName")
-                .and_then(|v| v.as_str())
-                .unwrap_or(&id)
-                .chars()
-                .filter(|c| !c.is_control())
-                .take(40)
-                .collect();
+            let name = plain(value.get("displayName").and_then(|v| v.as_str()).unwrap_or(&id), 40);
             let nature = Nature::parse(value.get("personality").and_then(|v| v.as_str()));
             let stride = value.get("jump").and_then(|v| v.as_str()) == Some("run");
             let climbs = value.get("climb").and_then(|v| v.as_bool()) == Some(true);
             let dances = value.get("dance").and_then(|v| v.as_bool()) == Some(true);
             let rise = Rise::parse(value.get("rise").and_then(|v| v.as_str()));
-            Some(Character { id, name, nature, stride, climbs, dances, rise })
+            let greeting = value
+                .get("greeting")
+                .and_then(|v| v.as_str())
+                .map(|t| plain(t.trim(), 120))
+                .filter(|t| !t.is_empty());
+            Some(Character { id, name, nature, stride, climbs, dances, rise, greeting })
         })
         .collect();
     found.sort_by(|a, b| a.name.cmp(&b.name));
@@ -432,6 +437,18 @@ mod tests {
             [("b".into(), "Zeynep".into()), ("c".into(), "c".to_string())]
         );
         assert!(list(&d.join("yok")).is_empty());
+    }
+
+    #[test]
+    fn reads_the_greeting() {
+        let d = temp("karsilama");
+        let long = format!("{{\"greeting\":\"{}\"}}", "a".repeat(500));
+        for (id, json) in [("a", "{\"greeting\":\" Selam\\n! \"}"), ("b", "{\"greeting\":\"  \"}"), ("c", "{\"greeting\":5}"), ("d", &long)] {
+            fs::create_dir_all(d.join(id)).unwrap();
+            fs::write(d.join(id).join("pet.json"), json).unwrap();
+        }
+        let got: Vec<_> = list(&d).into_iter().map(|c| c.greeting).collect();
+        assert_eq!(got, [Some("Selam!".into()), None, None, Some("a".repeat(120))]);
     }
 
     #[test]

@@ -1,4 +1,4 @@
-# Paylasilacak tek dosyalik programlari hazirlar (dort karakter icinde):
+# Paylasilacak tek dosyalik programlari hazirlar (karakterler icinde):
 #   paket\MasaustuKarakter.exe ve paket\MasaustuKarakter-linux-x86_64.tar.gz
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot

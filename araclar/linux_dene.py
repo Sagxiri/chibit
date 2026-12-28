@@ -136,7 +136,7 @@ class Deneme:
         ikinci = subprocess.run([PROGRAM], env=self.env, timeout=10)
         denetle(f"{self.ad}: ikinci kopya kapandı, ilki açık", ikinci.returncode == 0 and p.poll() is None)
 
-        for i, ad in enumerate(["chiori", "layla", "nilou", "skirk"]):
+        for i, ad in enumerate(["chiori", "layla", "nilou", "saber", "skirk"]):
             self.komut(100 + i)
             time.sleep(1.2)
             denetle(f"{self.ad}: {ad} ekranda", self.karakter() is not None)

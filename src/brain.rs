@@ -878,7 +878,7 @@ impl Brain {
     }
 
     fn doll(&mut self) {
-        // Disiplinli olanın bu satırında yarık var: kısa süre kaybolur.
+        // Disiplinli olanlarda bu satır kısa sürer: yarıktan geçme veya yemek.
         let d = if self.stern { self.rng.range(3.5, 5.0) } else { self.rng.range(5.0, 9.0) };
         self.enter(State::Doll, d);
     }

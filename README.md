@@ -31,6 +31,7 @@ X11 veya XWayland gerekir. Linux'ta masaüstü simgeleriyle oynamaz ve müziğe 
 | Chiori | Sakin, meraklı | İple |
 | Layla | Hep uykulu | Bulutla |
 | Nilou | Enerjik, dans etmeyi sever | Su basamaklarıyla |
+| Saber | Ciddi, yemeye düşkün | İple |
 | Skirk | Soğuk, az konuşur | Uçarak |
 
 Kaldırmak için menüden **Tamamen kapat** de, programı ve ayar klasörünü sil: Windows'ta `%LOCALAPPDATA%\MasaustuKarakterV2`, Linux'ta `~/.local/share/masaustu-karakter`. "Açılışta tepside beklesin" açıksa önce onu kapat.
@@ -47,4 +48,4 @@ Rust ile yazıldı. Derleme ve karakter ekleme: [belgeler/GELISTIRME.md](belgele
 
 ---
 
-Resmi olmayan bir hayran projesidir; HoYoverse ile bağlantısı yoktur. Chiori, Layla, Nilou ve Skirk HoYoverse'ün karakterleridir.
+Resmi olmayan bir hayran projesidir; HoYoverse ve TYPE-MOON ile bağlantısı yoktur. Chiori, Layla, Nilou ve Skirk HoYoverse'ün, Saber TYPE-MOON'un karakteridir.

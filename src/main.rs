@@ -192,6 +192,8 @@ fn run() -> Result<(), String> {
     let mut rule_until = Instant::now();
     let mut say_now = false;
     let mut tell = false;
+    // Yeni seçilen karakterin karşılama sözü; bu ana kadar söyleyemezse vazgeçer.
+    let mut greet: Option<(String, Instant)> = None;
     let mut last_pose: Option<Pose> = None;
     let mut last = Instant::now();
     let mut last_world = last;
@@ -378,7 +380,7 @@ fn run() -> Result<(), String> {
                     // Yeni istek eski sözü keser; yoksa konuşma bitene kadar bekler.
                     let cuts = matches!(cmd, MenuCmd::Do(_) | MenuCmd::Tell | MenuCmd::Focus | MenuCmd::SetCharacter(_));
                     if cuts {
-                        (say_now, tell) = (false, false);
+                        (say_now, tell, greet) = (false, false, None);
                     }
                     if cuts && bubble_until.take().is_some() {
                         bubble.hide();
@@ -409,6 +411,10 @@ fn run() -> Result<(), String> {
                                 portrait(&mut panel, &mut sheet, c, portrait_dpi.max(0.75));
                                 effects.clear();
                                 settings.character = c.id.clone();
+                                greet = c.greeting.clone().map(|t| (t, now + Duration::from_secs(8)));
+                                if greet.is_some() && last_pose.is_some_and(|p| p.sleeping) {
+                                    inputs.push(Input::Click);
+                                }
                                 painter.reset();
                             }
                         }
@@ -590,6 +596,18 @@ fn run() -> Result<(), String> {
             inputs.push(Input::TalkStart);
         }
 
+        if greet.as_ref().is_some_and(|g| now >= g.1) {
+            greet = None;
+        }
+        if shown
+            && last_pose.is_some_and(|p| p.can_talk)
+            && bubble_until.is_none()
+            && let Some((text, _)) = greet.take()
+        {
+            bubble_until = Some(open_bubble(&mut bubble, &text, px, py, scale, dpi, &world));
+            inputs.push(Input::TalkStart);
+        }
+
         let visible = !hidden
             && !fullscreen
             && inside.as_ref().is_none_or(|i| i.view.is_some() && !i.covered);
@@ -639,7 +657,9 @@ fn run() -> Result<(), String> {
                     };
                     panel.set_mood(&format!("{what}, {} dakika kaldı", (t - now).as_secs().div_ceil(60)));
                 }
-                None if nature == Nature::Stern && pose.anim == Anim::Doll => panel.set_mood("Yarıktan geçiyor"),
+                None if nature == Nature::Stern && pose.anim == Anim::Doll => {
+                    panel.set_mood(if brain.rise == Rise::Glide { "Yarıktan geçiyor" } else { "Yemek yiyor" })
+                }
                 None if nature == Nature::Drowsy && pose.anim == Anim::Doll => panel.set_mood("Yıldız haritasına bakıyor"),
                 None if nature == Nature::Cheerful && pose.anim == Anim::Doll => panel.set_mood("Nilüfer açtırıyor"),
                 None => panel.set_mood(mood(&pose)),
@@ -1227,7 +1247,7 @@ fn app_dir() -> Result<PathBuf, String> {
     }
     let home = system::data_dir().ok_or("Kullanıcı klasörü bulunamadı.")?;
     let write = || -> std::io::Result<()> {
-        for (id, pet, sheet) in pets!("chiori", "layla", "nilou", "skirk") {
+        for (id, pet, sheet) in pets!("chiori", "layla", "nilou", "saber", "skirk") {
             let dir = home.join("karakter").join(id);
             std::fs::create_dir_all(&dir)?;
             for (name, data) in [("pet.json", pet), ("spritesheet.png", sheet)] {

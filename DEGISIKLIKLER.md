@@ -3,6 +3,8 @@
 ## 0.5.0 (hazırlanıyor)
 
 ### Eklenenler
+- Yeni karakter: Saber. Menüden seçilince selam verir, arada ekmeğini çıkarıp yer.
+- Skirk'in bütün hareketleri yeniden çizildi: havada uyuyor, yarığa girip çıkıyor.
 - Linux sürümü (64 bit). Masaüstü simgeleriyle oynama ve müziğe kendiliğinden dans etme yalnız Windows'ta var.
 
 ### Düzeltmeler

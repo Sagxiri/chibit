@@ -49,6 +49,7 @@ Deneme kipi: `KARAKTER_DENEME=<dosya>` ile açılırsa simgeleri hep görünür 
 - 13-14. satırlar tırmanma: `"climb": true`.
 - 15-17. satırlar 24 karelik dans: `"dance": true`.
 - Zıplama karesi yoksa `"jump": "run"` yürüme karelerini kullanır.
+- `"greeting"` isteğe bağlıdır: menüden seçilince söylediği söz, en çok 120 harf.
 
 `python -I araclar/tek_resim.py <resim> karakter/<klasör> <ad>` saydam tek bir resmi pakete çevirir; kol ve bacak oynamaz.
 
@@ -60,7 +61,7 @@ Deneme kipi: `KARAKTER_DENEME=<dosya>` ile açılırsa simgeleri hep görünür 
 | `cheerful` | Nilou: neşeli dansçı, müziksiz de dans eder, kendi dans kareleri var | Dans et, Moral ver, Saklambaç, Kurabiye ver |
 | `drowsy` | Layla: uykusuz gökbilimci, gündüz de uyuklar | Ders (40 dk), Haritasını aç, Yıldız yorumu, Kurabiye ver |
 | `curious` | Chiori: sivri dilli, meraklı terzi | Kombin öner, Bebeğini çağır, Kovalamaca, Top oyna |
-| `stern` | Skirk: disiplinli, az konuşur | Odak (25 dk), Antrenman, Öğüt iste, Refleks topu |
+| `stern` | Skirk ve Saber: disiplinli, az konuşur | Odak (25 dk), Antrenman, Öğüt iste, Refleks topu |
 
 Replikler `src/voices.rs` dosyasında; bu program için yazıldı, oyundan alınmadı. Değer yoksa ortak düğmeler ve cümleler kullanılır. Çay ve odak sırasında kendiliğinden konuşmaz, süre dolunca haber verir.
 
