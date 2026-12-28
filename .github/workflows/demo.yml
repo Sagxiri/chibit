@@ -1,0 +1,26 @@
+name: Demo
+on:
+  push:
+    branches: [vitrin]
+    paths: [.github/workflows/demo.yml, araclar/demo_kaydi.py]
+permissions:
+  contents: read
+env:
+  RUSTUP_TOOLCHAIN: stable
+  CARGO_TARGET: x86_64-unknown-linux-musl
+jobs:
+  kayit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb openbox picom x11-xserver-utils imagemagick fonts-noto-core python3-xlib python3-tk tint2 feh ffmpeg
+      - run: |
+          curl -fsSL -o p.tar.gz https://github.com/Sagxiri/chibit/releases/latest/download/Chibit-linux-x86_64.tar.gz
+          tar xzf p.tar.gz
+          /usr/bin/python3 araclar/demo_kaydi.py ./chibit kayit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: kayit, path: kayit, retention-days: 3}

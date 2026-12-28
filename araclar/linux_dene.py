@@ -252,13 +252,14 @@ class Deneme:
             p.wait()
 
 
-for no, birlestirici in [(91, True), (92, False)]:
-    deneme = Deneme(no, birlestirici)
-    try:
-        deneme.calistir()
-    except Exception as e:
-        denetle(f"{deneme.ad}: deneme yarıda kaldı", False, repr(e))
-    finally:
-        deneme.bitir()
-print("hata:", len(hatalar))
-sys.exit(bool(hatalar))
+if __name__ == "__main__":
+    for no, birlestirici in [(91, True), (92, False)]:
+        deneme = Deneme(no, birlestirici)
+        try:
+            deneme.calistir()
+        except Exception as e:
+            denetle(f"{deneme.ad}: deneme yarıda kaldı", False, repr(e))
+        finally:
+            deneme.bitir()
+    print("hata:", len(hatalar))
+    sys.exit(bool(hatalar))
