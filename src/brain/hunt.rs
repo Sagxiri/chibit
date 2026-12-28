@@ -457,6 +457,42 @@ mod tests {
         }
     }
 
+    #[test]
+    fn comes_down_onto_the_window_below() {
+        for rise in WAYS {
+            for seed in 1..=12 {
+                let mut w = World {
+                    areas: vec![Rect { left: 0.0, top: 0.0, right: 1280.0, bottom: 800.0 }],
+                    surfaces: vec![
+                        Surface { id: 0, left: 0.0, right: 1280.0, y: 800.0 },
+                        Surface { id: 7, left: 300.0, right: 785.0, y: 380.0 },
+                    ],
+                    cursor: (640.0, 150.0),
+                    hour: 14,
+                    ..World::default()
+                };
+                let mut b = Brain::new(seed, 700.0, 790.0);
+                (b.rise, b.climbs) = (rise, true);
+                for _ in 0..120 {
+                    b.tick(DT, &w, &[], 1.0);
+                }
+                b.enter(State::Idle, f32::INFINITY);
+                let mut input = Some(Input::Come);
+                let met = (0..(20.0 / DT) as u32)
+                    .any(|_| b.tick(DT, &w, input.take().as_slice(), 1.0).reaction == Some(Reaction::Hello));
+                assert!(met, "{rise:?} {seed}: yetişemedi");
+                w.cursor = (1200.0, 780.0);
+                let landed = (0..(8.0 / DT) as u32).find_map(|_| {
+                    let p = b.tick(DT, &w, &[], 1.0);
+                    (b.grounded() && !b.hunting()).then_some(p.y)
+                });
+                // İple inen yere kadar kayar, öbürleri altındaki pencereye konar.
+                let floor = if rise == Rise::Rope { 800.0 } else { 380.0 };
+                assert_eq!(landed, Some(floor), "{rise:?} {seed} {:?}", b.state);
+            }
+        }
+    }
+
     /// Pencereyi `at(t)` yoluyla oynatır; olayları ve son duruşu döndürür.
     fn shaken(secs: f32, at: impl Fn(f32) -> f32) -> (Vec<Event>, Vec<Reaction>, Brain) {
         let room = |x: f32| World {

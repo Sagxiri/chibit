@@ -121,6 +121,10 @@ class Deneme:
         r = max(parcalar, key=lambda r: r.width * r.height)
         return p[1] + r.x + r.width // 2, p[2] + r.y + r.height // 2
 
+    def ayak(self, p):
+        """Girdi alanının alt kenarı."""
+        return p[2] + max(r.y + r.height for r in shape.get_rectangles(p[0], shape.SK.Input).rectangles)
+
     def yetenekler(self):
         """Yukarıdaki imleci herkes kendi yoluyla yakalar; Skirk topu keser; uyurken üç harf çıkar."""
         for i, ad in enumerate(["chiori", "layla", "nilou", "saber", "skirk"]):
@@ -143,7 +147,8 @@ class Deneme:
             denetle(f"{self.ad}: {ad} yukarıdaki imlece ulaştı", bool(bekle(ulasti, 14)))
             self.resim(f"8-{ad}-yakaladi")
             self.fare(1200, 780)
-            indi = bekle(lambda: (p := self.karakter()) and self.govde(p)[1] > 300, 10)
+            # Havadayken ayaklar 275'te; pencerenin üstü 380, zemin 800.
+            indi = bekle(lambda: (p := self.karakter()) and self.ayak(p) > 345, 10)
             denetle(f"{self.ad}: {ad} yere indi", bool(indi))
 
         self.komut(24)
