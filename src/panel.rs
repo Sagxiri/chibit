@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::types::Nature;
 use crate::bubble::wrap;
-use crate::chat::MAX_ASK;
+use crate::chat::{MAX_ASK, Provider};
 use crate::stage::{Affine, Canvas, Picture};
 use crate::text::Pen;
 use crate::types::Rect;
@@ -138,6 +138,8 @@ enum Kind {
     Row(&'static Icon),
     Switch(bool),
     Size(u8, bool),
+    /// Yan yana seçeneklerden biri; seçili mi.
+    Choice(bool),
     Text,
     Field,
     /// İsim çarkının bir yanı: kaç isim döndüreceği.
@@ -334,7 +336,9 @@ impl Panel {
 
     /// `anchor`: karakterin veya imlecin yeri; `gap`: ondan bırakılacak yatay boşluk.
     pub fn open(&mut self, anchor: (f32, f32), gap: f32, dpi: f32, area: Rect) {
-        self.dpi = dpi.clamp(0.75, 4.0);
+        // Küçük ekranda alttaki düğmeler dışarıda kalmasın.
+        let fits = (area.bottom - area.top - 12.0) / self.height();
+        self.dpi = dpi.min(fits).clamp(0.75, 4.0);
         self.area = area;
         let w = W * self.dpi;
         let right = anchor.0 + gap;
@@ -426,7 +430,7 @@ impl Panel {
             return;
         }
         let keep = self.items().iter().any(|i| {
-            i.id == id && matches!(i.kind, Kind::Switch(_) | Kind::Size(..))
+            i.id == id && matches!(i.kind, Kind::Switch(_) | Kind::Size(..) | Kind::Choice(_))
         });
         out.push(Action::Command(id));
         // Yapacağı şey ekranda görünsün diye çekilir; ayarlar açık kalır.
@@ -567,7 +571,14 @@ impl Panel {
                 36.0,
             ]);
         }
-        y += 38.0;
+        y += 40.0;
+        let wide = [62.0, 60.0, 96.0];
+        let mut x = W - PAD - wide.iter().sum::<f32>();
+        for (i, (p, w)) in Provider::ALL.into_iter().zip(wide).enumerate() {
+            add(window::CMD_CHAT + i, Kind::Choice(s.chat == p), p.name(), [x, y, w, 26.0]);
+            x += w;
+        }
+        y += 34.0;
         if s.characters.len() > 1 {
             let third = full / 3.0;
             for (i, (id, by)) in [(WHEEL_BACK, -1), (WHEEL, 0), (WHEEL_NEXT, 1)].into_iter().enumerate() {
@@ -634,10 +645,14 @@ impl Panel {
                 self.pen.draw(c, line, px(PAD + 11.0), y + px(8.0 + i as f32 * LINE), px(14.0), 400, EDGE);
             }
         }
+        let y = |k: usize| items.iter().find(|i| i.id == k).map(|i| i.r[1]);
+        if let Some(i) = items.iter().find(|i| i.id == window::CMD_CHAT) {
+            plate(c, px(i.r[0]), px(i.r[1]), px(W - PAD), px(i.r[1] + i.r[3]), u, WELL);
+            self.pen.draw(c, "Sohbet", px(PAD), px(i.r[1] + 4.0), px(14.0), 400, LIGHT);
+        }
         for i in items {
             self.paint_item(c, i, u);
         }
-        let y = |k: usize| items.iter().find(|i| i.id == k).map(|i| i.r[1]);
         if let Some(y) = y(window::CMD_SIZE) {
             self.pen.draw(c, "Boyu", px(PAD), px(y + 11.0), px(14.0), 400, LIGHT);
         }
@@ -759,6 +774,15 @@ impl Panel {
                 if on {
                     rect(c, cx - px(9.0), y1 - px(3.0), cx + px(9.0), y1 - px(3.0) + (u * 2 / 3).max(1), accent(self.state.nature));
                 }
+            }
+            Kind::Choice(on) => {
+                if on || hot {
+                    plate(c, x0, y0, x1, y1, u, if on { accent(self.state.nature) } else { LIFT });
+                }
+                let (small, bold) = (px(13.0), if on { 600 } else { 400 });
+                let (w, h) = self.pen.size(&i.label, small, bold);
+                let ink = if on { EDGE } else if hot { LIGHT } else { SOFT };
+                self.pen.draw(c, &i.label, (x0 + x1 - w) / 2, (y0 + y1 - h) / 2, small, bold, ink);
             }
             Kind::Wheel(_) => {}
             Kind::Text => {
@@ -932,6 +956,7 @@ mod tests {
             show: None,
             focusing: false,
             inside: false,
+            chat: Provider::Claude,
         }
     }
 
@@ -954,7 +979,7 @@ mod tests {
         }
         // Simge işleri ve izni yalnız Windows'ta var.
         let desk = if cfg!(windows) { 3 + 1 } else { 0 };
-        assert_eq!(items.len(), 1 + 6 + desk + 2 + 3 + 3 + 2);
+        assert_eq!(items.len(), 1 + 6 + desk + 2 + 3 + 3 + 3 + 2);
         // Her huyun düğmeleri çalışır ve hepsinde gel ile uyut bulunur.
         for n in [Nature::Plain, Nature::Curious, Nature::Stern, Nature::Graceful, Nature::Cheerful, Nature::Drowsy] {
             for (busy, show) in [(false, None), (true, None), (false, Some("Yemek ye"))] {
@@ -989,6 +1014,27 @@ mod tests {
         assert_eq!(p.focus, Some(window::CMD_BALL));
         p.key(keys::RETURN, false, &mut out);
         assert!(matches!(out[1], Action::Command(window::CMD_BALL)) && !p.open);
+    }
+
+    #[test]
+    fn choosing_a_chat_tool_keeps_the_panel_open() {
+        let mut p = Panel::new(state()).unwrap();
+        p.open = true;
+        let mut out = Vec::new();
+        p.press(window::CMD_CHAT + 1, &mut out);
+        assert!(p.open && matches!(out[..], [Action::Command(c)] if matches!(window::command(c), Some(window::MenuCmd::Chat(Provider::Codex)))));
+        p.set_state(MenuState { chat: Provider::Codex, ..state() });
+        let on: Vec<String> = p.items().into_iter().filter(|i| i.kind == Kind::Choice(true)).map(|i| i.label).collect();
+        assert_eq!(on, ["Codex"]);
+    }
+
+    #[test]
+    fn fits_on_a_small_screen() {
+        let mut p = Panel::new(state()).unwrap();
+        let area = Rect { left: 0.0, top: 0.0, right: 1920.0, bottom: 1032.0 };
+        p.open((900.0, 1032.0), 60.0, 1.5, area);
+        assert!(p.at.1 >= 0 && p.at.1 + p.canvas.h <= 1032, "{} {}", p.at.1, p.canvas.h);
+        p.close();
     }
 
     #[test]

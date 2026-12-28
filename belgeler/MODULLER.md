@@ -96,7 +96,7 @@ Kabuk arayüzünü ayrı iş parçacığında okur ve simge yerini değiştirir.
 
 ## Menü, sohbet, ip
 - `panel.rs`: sağ tık menüsü. Kendi penceresi ve klavye odağı vardır; `Action::Command` (window.rs komut numaraları) veya `Action::Say` döndürür.
-- `text.rs`: tuvale yazı basar. `chat.rs`: Claude Code'u iş parçacığında çalıştırır, cevabın başındaki `[hareket]` sabit listeden `Deed` olur.
+- `text.rs`: tuvale yazı basar. `chat.rs`: seçilen aracı iş parçacığında çalıştırır (komutları `chat/agent.rs`), cevabın başındaki `[hareket]` sabit listeden `Deed` olur.
 - `brain.rs`: `jump_to` yolu seçer: `HOP` altı zıplama, üstü `Reach > Throw > Climb`, `LONG_DROP`tan derine `Slide`. `Brain.rise` ip değilse `State::Ride` (`way`: yol, `Pose.ride`: çizim). `Pose.rope` ayrı katmanda `view::paint_rope` ile çizilir.
 - `Nature::temper`: hız, dinlenme, yaylanma ve nefes çarpanları; `Brain` ve `Motion` kullanır.
 - `desktop.rs`: `attend(simge, klasörde mi, dinlen)` okuma sıklığını belirler; `snapshot()` paylaşılan `Arc` döndürür.

@@ -1,5 +1,7 @@
 //! Karakterin davranışı ve fiziği. Saf mantık; Windows çağrısı yoktur.
 
+mod hunt;
+
 use std::f32::consts::TAU;
 
 use crate::motion::{ENTER_SECS, LEAVE_HEIGHT, LEAVE_SECS, back, smooth};
@@ -105,6 +107,22 @@ enum State {
     Toss,
     /// Topa vurur.
     Kick,
+    /// Gelen topu ikiye keser.
+    Cut,
+    /// Havada imlecin peşinde; `from`, `to`: bastığı ve basacağı basamak, `hop`: sekişin payı.
+    Hunt {
+        vx: f32,
+        vy: f32,
+        from: (f32, f32),
+        to: (f32, f32),
+        hop: f32,
+    },
+    /// İmleci yakaladı: olduğu yükseklikte bir an durur.
+    Hover,
+    /// Sarsılan klasör penceresinde savruluyor; `vx`: ekrandaki hızı.
+    Tumble {
+        vx: f32,
+    },
     /// Saklambaç: aşağı kayar, görünmeden yer değiştirir, başını uzatır.
     Duck,
     Lurk,
@@ -269,6 +287,19 @@ pub struct Brain {
     pub climbs: bool,
     /// Kendi dans kareleri var (`Anim::Dance`, 24 kare).
     pub dances: bool,
+    /// Topa vurmaz, keser.
+    pub cuts: bool,
+    /// İmlece havadan gidiyor.
+    prey: bool,
+    /// Havada geçen süre ve sektiği basamak sayısı.
+    airtime: f32,
+    hops: u32,
+    /// İmleci son yakaladığı yer.
+    prize: Option<(f32, f32)>,
+    room: Option<hunt::Room>,
+    /// Duvara çarpma sayısı ve durulduktan sonra geçen süre.
+    bumps: u32,
+    calm: f32,
     /// İlerleme denetimi: uzun süre yerinde sayarsa görevi bırakır.
     stuck: f32,
     last_prog: (f32, f32),
@@ -353,6 +384,14 @@ impl Brain {
             stride: false,
             climbs: false,
             dances: false,
+            cuts: false,
+            prey: false,
+            airtime: 0.0,
+            hops: 0,
+            prize: None,
+            room: None,
+            bumps: 0,
+            calm: 0.0,
             stuck: 0.0,
             last_prog: (finite(x, 0.0), finite(y, 0.0)),
             listening: false,
@@ -458,6 +497,7 @@ impl Brain {
     fn drop_tasks(&mut self) {
         (self.come, self.game, self.ball, self.seek) = (0.0, 0.0, 0.0, 0.0);
         self.goal = None;
+        (self.prey, self.prize) = (false, None);
     }
 
     /// Üstünde durduğu pencereyle birlikte kayar.
@@ -608,7 +648,13 @@ impl Brain {
     fn grounded(&self) -> bool {
         !matches!(
             self.state,
-            State::Air { .. } | State::Held | State::Climb { .. } | State::Slide { .. } | State::Ride { .. }
+            State::Air { .. }
+                | State::Held
+                | State::Climb { .. }
+                | State::Slide { .. }
+                | State::Ride { .. }
+                | State::Hunt { .. }
+                | State::Hover
         )
     }
 
@@ -616,7 +662,12 @@ impl Brain {
     fn roped(&self) -> bool {
         matches!(
             self.state,
-            State::Throw { .. } | State::Climb { .. } | State::Slide { .. } | State::Ride { .. }
+            State::Throw { .. }
+                | State::Climb { .. }
+                | State::Slide { .. }
+                | State::Ride { .. }
+                | State::Hunt { .. }
+                | State::Hover
         )
     }
 
@@ -660,6 +711,7 @@ impl Brain {
         self.support = None;
         self.sleeping = false;
         self.leaping = false;
+        self.prey = false;
         self.enter(State::Air { vx, vy, skip }, f32::INFINITY);
     }
 
@@ -768,6 +820,9 @@ impl Brain {
                     | State::Climb { .. }
                     | State::Slide { .. }
                     | State::Ride { .. }
+                    | State::Hunt { .. }
+                    | State::Hover
+                    | State::Tumble { .. }
                     | State::Gone => {}
                     _ => self.talk(),
                 }
@@ -861,13 +916,13 @@ impl Brain {
         self.drowsy = n == Nature::Drowsy;
         self.temper = n.temper();
         (self.drill, self.trick) = (0, None);
-        if matches!(self.state, State::Ride { .. }) {
+        if matches!(self.state, State::Ride { .. } | State::Hunt { .. } | State::Hover) {
             // Yolun yarısında karakter değişti: yeni gelen yere iner.
             self.fall(0.0, 0.0, false);
         }
         // Öncekinin dansı ve gösterisi yeni gelene kalmaz.
         self.solo = false;
-        if matches!(self.state, State::Dance | State::Doll | State::Dash | State::Play | State::Move { .. }) {
+        if matches!(self.state, State::Dance | State::Doll | State::Dash | State::Cut | State::Play | State::Move { .. }) {
             self.enter(State::Idle, 1.0);
         }
     }
@@ -930,6 +985,9 @@ impl Brain {
             | State::Climb { .. }
             | State::Slide { .. }
             | State::Ride { .. }
+            | State::Hunt { .. }
+            | State::Hover
+            | State::Tumble { .. }
             | State::Gone => {}
             _ => self.enter(State::Idle, 0.2),
         }
@@ -971,6 +1029,8 @@ impl Brain {
             | State::Lurk
             | State::Peek
             | State::Toss
+            | State::Cut
+            | State::Tumble { .. }
             | State::Gone => return,
             // Uykusunu bölmez.
             State::SitDown | State::SitLoop if self.sleeping => {}
@@ -1230,6 +1290,7 @@ impl Brain {
                 | State::Climb { .. }
                 | State::Slide { .. }
                 | State::Ride { .. }
+                | State::Hunt { .. }
         );
         if tracked {
             if (self.x - self.last_prog.0).hypot(self.y - self.last_prog.1) >= 6.0 * s {
@@ -1264,13 +1325,19 @@ impl Brain {
                 } else if self.t >= self.dur || !self.advance(h, world, s, dx.signum(), speed) {
                     // Oraya yürünemiyor; bu işten vazgeçer.
                     self.goal = None;
+                    self.prey = false;
                     self.idle(1.0, 3.0);
                 }
             }
-            State::Throw { tx, ty, .. } => {
+            State::Throw { dir, tx, ty } => {
+                let (tx, ty) = if self.prey { self.lead(h, world, s, (tx, ty), 900.0) } else { (tx, ty) };
+                self.state = State::Throw { dir, tx, ty };
                 let reach = smooth((self.t / self.dur - 0.35) / 0.55);
                 self.rope = Some(Rope { x: tx, top: ty, bottom: self.y, reach });
-                if self.t >= self.dur {
+                if self.t >= self.dur && self.prey {
+                    self.support = None;
+                    self.enter(State::Climb { id: hunt::PREY, tx, ty }, 9.0);
+                } else if self.t >= self.dur {
                     match edge_at(world, tx, ty) {
                         Some(p) => {
                             self.support = None;
@@ -1280,7 +1347,11 @@ impl Brain {
                     }
                 }
             }
+            State::Climb { id: hunt::PREY, tx, ty } => self.climb_to_prey(h, world, s, (tx, ty)),
             State::Climb { id, tx, .. } => self.climb(h, world, s, id, tx),
+            State::Hunt { vx, vy, from, to, hop } => self.hunt(h, world, s, (vx, vy), from, to, hop),
+            State::Hover => self.hover(h, world, s),
+            State::Tumble { vx } => self.tumble(h, s, vx),
             State::Ride { id, from, to, hops } => self.ride(world, s, id, from, to, hops),
             State::Slide { x, to } => {
                 let side = x - self.face * HAND * s;
@@ -1437,11 +1508,16 @@ impl Brain {
             | State::Doll
             | State::Gone
             | State::Kick
+            | State::Cut
             | State::Dash => {
                 // Hamlenin ortasında ileri atılır.
                 if self.state == State::Dash && (0.42..0.72).contains(&self.t) {
                     let dir = self.face;
                     self.advance(h, world, s, dir, 520.0 * s);
+                }
+                if self.state == State::Cut && self.t < 0.26 {
+                    let dir = self.face;
+                    self.advance(h, world, s, dir, 420.0 * s);
                 }
                 if self.t >= self.dur && self.grounded() {
                     self.decide(world, s);
@@ -1497,7 +1573,26 @@ impl Brain {
             State::Idle | State::Chase { .. } | State::Move { .. } | State::Air { .. } | State::Land
         );
         let up = self.y - by;
-        if !ready || self.kick_wait > 0.0 || (bx - self.x).abs() > 62.0 * s || !(-10.0 * s..200.0 * s).contains(&up) {
+        let (reach, high) = if self.cuts { (125.0, 240.0) } else { (62.0, 200.0) };
+        if !ready
+            || world.ball_held
+            || self.kick_wait > 0.0
+            || (bx - self.x).abs() > reach * s
+            || !(-10.0 * s..high * s).contains(&up)
+        {
+            return;
+        }
+        if self.cuts {
+            // Yeni top düşene kadar bekler.
+            self.kick_wait = 1.6;
+            self.kicks += 1;
+            if (bx - self.x).abs() > 6.0 * s {
+                self.face = (bx - self.x).signum();
+            }
+            self.event = Some(Event::Cut { dir: self.face });
+            if self.grounded() {
+                self.enter(State::Cut, 0.62);
+            }
             return;
         }
         self.kick_wait = 0.5;
@@ -1549,6 +1644,9 @@ impl Brain {
         if self.eager() {
             let dx = self.target(world) - self.x;
             let near = self.come > 0.0 || self.ball > 0.0;
+            if self.take_off(world, s) {
+                return;
+            }
             // Top bir pencerenin üstünde kaldıysa oraya tırmanır.
             if self.ball > 0.0
                 && dx.abs() <= 60.0 * s
@@ -2137,7 +2235,7 @@ impl Brain {
 
     /// Çizim için yolculuğun o anı.
     fn ride_view(&self) -> Option<Ride> {
-        let State::Ride { from, to, hops, .. } = self.state else { return None };
+        let State::Ride { from, to, hops, .. } = self.state else { return self.hunt_view() };
         let k = (self.t / self.dur).clamp(0.0, 1.0);
         let mut pads = [(0.0, 0.0, 0.0); 3];
         let glow = match self.rise {
@@ -2311,6 +2409,9 @@ impl Brain {
     }
 
     fn chase(&mut self, h: f32, world: &World, s: f32) {
+        if self.take_off(world, s) {
+            return;
+        }
         let dx = self.target(world) - self.x;
         if !dx.is_finite() {
             self.idle(2.0, 5.0);
@@ -2496,6 +2597,36 @@ impl Brain {
                     _ => (run_anim(self.face), if (self.t * 3.0) as usize % 2 == 0 { 2 } else { 6 }),
                 }
             }
+            State::Hover if self.rope.is_some() && self.climbs => {
+                (if self.face > 0.0 { Anim::ClimbRight } else { Anim::ClimbLeft }, 2)
+            }
+            State::Hover if self.rope.is_some() => (run_anim(self.face), 2),
+            State::Hover => cycle(Anim::Wave, 6.0),
+            State::Hunt { hop, .. } if self.climbs => {
+                let anim = if self.face > 0.0 { Anim::ClimbRight } else { Anim::ClimbLeft };
+                let frame = match self.rise {
+                    Rise::Steps => 2 + ((hop * 4.0) as usize).min(3),
+                    Rise::Cloud => 2 + (self.t * 4.5) as usize % 4,
+                    _ => 2 + (self.t * 7.0) as usize % 4,
+                };
+                (anim, frame)
+            }
+            State::Hunt { hop, .. } => match self.rise {
+                Rise::Steps => match hop {
+                    f if f < 0.16 => leap(0, 2),
+                    f if f < 0.45 => leap(1, 0),
+                    f if f < 0.70 => leap(2, 1),
+                    _ => leap(3, 4),
+                },
+                Rise::Cloud if self.t < 0.5 => (Anim::Sit, step(6.0)),
+                Rise::Cloud => (Anim::Sit, 3 + (self.t * 1.5) as usize % 5),
+                _ if self.airtime < GATHER_SECS * 0.5 => (Anim::Idle, 0),
+                _ => (run_anim(self.face), if (self.t * 3.0) as usize % 2 == 0 { 2 } else { 6 }),
+            },
+            // Savrulurken ayaklarıyla dengesini arar.
+            State::Tumble { .. } if self.slip().abs() > 620.0 => leap(3, 4),
+            State::Tumble { .. } => cycle(run_anim(-self.slip()), 15.0),
+            State::Cut => (Anim::Dash, (2 + (self.t * 11.0) as usize).min(7)),
             State::Idle => cycle(Anim::Idle, 4.0),
             State::Think => cycle(Anim::Think, 4.0),
             State::Play => cycle(Anim::Play, 7.0),
@@ -2588,6 +2719,12 @@ impl Brain {
             State::Throw { .. } => Act::Throw(self.t / self.dur),
             State::Climb { .. } => Act::Climb((self.t * PULLS).fract()),
             State::Slide { .. } => Act::Climb(0.0),
+            State::Hover if self.rope.is_some() => Act::Climb(0.0),
+            State::Hunt { hop, .. } if self.rise == Rise::Steps => Act::Ride(self.rise, hop),
+            State::Hover if self.rise == Rise::Steps => Act::Ride(self.rise, 0.5),
+            State::Hunt { .. } | State::Hover => Act::Ride(self.rise, self.hunt_view().map_or(0.5, |r| r.k)),
+            State::Tumble { .. } => Act::Tumble(self.slip()),
+            State::Cut => Act::Lunge(0.26 + 0.74 * self.t / self.dur),
             State::Ride { hops, .. } => {
                 let k = (self.t / self.dur).clamp(0.0, 1.0);
                 Act::Ride(self.rise, if self.rise == Rise::Steps { (k * hops).fract() } else { k })

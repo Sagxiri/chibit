@@ -237,6 +237,65 @@ impl Ball {
     }
 }
 
+/// Kesilen topun parçaları bu kadar sonra kaybolur.
+pub const HALF_SECS: f32 = 1.35;
+/// Kesiğin yatayla açısı.
+const BLADE: f32 = 0.42;
+
+/// Kesilen topun yarısı: kendi yoluna savrulur, sonunda küçülüp kaybolur.
+pub struct Half {
+    pub ball: Ball,
+    pub image: Image,
+    age: f32,
+}
+
+impl Half {
+    /// `dir`: hamlenin yönü, `s`: ekran pikseli / kare birimi.
+    pub fn pair(whole: &Ball, image: &Image, dir: f32, s: f32) -> [Half; 2] {
+        [true, false].map(|upper| {
+            let mut ball = Ball::new(whole.x, whole.y, whole.r);
+            let (vx, vy) = if upper { (430.0, -520.0) } else { (190.0, -170.0) };
+            ball.throw(dir * vx * s + whole.vx * 0.2, vy * s);
+            ball.angle = dir * BLADE;
+            Half { ball, image: half_image(image, upper), age: 0.0 }
+        })
+    }
+
+    /// Çizileceği yer; kaybolduysa `None`.
+    pub fn step(&mut self, dt: f32, world: &World) -> Option<Placed> {
+        self.age += if dt.is_finite() { dt.clamp(0.0, 0.1) } else { 0.0 };
+        self.ball.step(dt, world);
+        let left = ((HALF_SECS - self.age) / 0.3).min(1.0);
+        let b = &self.ball;
+        (left > 0.02).then_some(Placed {
+            x: b.x,
+            y: b.y + b.r * (1.0 - left),
+            side: b.r * 2.0 * left,
+            squash: b.squash.x.clamp(-0.25, 0.4),
+            angle: b.angle,
+        })
+    }
+}
+
+/// Resmin üst veya alt yarısı; kesik yüzü açık renktir.
+fn half_image(whole: &Image, upper: bool) -> Image {
+    let mut px = whole.px.clone();
+    let (mid, face) = (whole.h / 2, (whole.h / 14).max(1));
+    for y in 0..whole.h {
+        let deep = if upper { mid - 1 - y } else { y - mid };
+        let row = (y * whole.w * 4) as usize..((y + 1) * whole.w * 4) as usize;
+        if deep < 0 {
+            px[row].fill(0);
+        } else if deep < face {
+            for p in px[row].as_chunks_mut::<4>().0 {
+                let a = u32::from(p[3]);
+                *p = [(214 * a / 255) as u8, (244 * a / 255) as u8, (255 * a / 255) as u8, p[3]];
+            }
+        }
+    }
+    Image { w: whole.w, h: whole.h, px, top: whole.top }
+}
+
 fn area(world: &World, x: f32, y: f32) -> Option<Rect> {
     let far = |a: &Rect| (a.left - x).max(x - a.right).max(0.0).hypot((a.top - y).max(y - a.bottom).max(0.0));
     world.areas.iter().copied().min_by(|a, b| far(a).total_cmp(&far(b)))
@@ -291,6 +350,35 @@ mod tests {
             ],
             ..World::default()
         }
+    }
+
+    #[test]
+    fn cut_ball_becomes_two_halves_that_part_and_vanish() {
+        let w = world();
+        let ball = Ball::new(900.0, 1000.0, 22.0);
+        let whole = ball_image(44);
+        let mut halves = Half::pair(&ball, &whole, -1.0, 1.0);
+        let filled = |i: &Image| i.px.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count();
+        // İki yarı birleşince bütün eder ve üst üste binmez.
+        assert_eq!(filled(&halves[0].image) + filled(&halves[1].image), filled(&whole));
+        for (a, b) in halves[0].image.px.as_chunks::<4>().0.iter().zip(halves[1].image.px.as_chunks::<4>().0) {
+            assert!(a[3] == 0 || b[3] == 0);
+            assert!(a[..3].iter().all(|c| *c <= a[3]) && b[..3].iter().all(|c| *c <= b[3]));
+        }
+        let mut widest = 0.0_f32;
+        for _ in 0..(HALF_SECS / DT) as u32 - 2 {
+            let [a, b] = halves.each_mut().map(|h| h.step(DT, &w));
+            if let (Some(a), Some(b)) = (a, b) {
+                widest = widest.max((a.x - b.x).hypot(a.y - b.y));
+            }
+        }
+        assert!(widest > 100.0, "{widest}");
+        for _ in 0..5 {
+            for h in &mut halves {
+                h.step(DT, &w);
+            }
+        }
+        assert!(halves.each_mut().map(|h| h.step(DT, &w)).iter().all(Option::is_none));
     }
 
     #[test]

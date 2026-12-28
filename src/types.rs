@@ -35,6 +35,8 @@ pub struct World {
     pub music: bool,
     /// Topun yeri.
     pub ball: Option<(f32, f32)>,
+    /// Top kullanıcının elinde.
+    pub ball_held: bool,
     /// Pencerelerin yer ve sıra özeti; değişmediyse simgelerin görünürlüğü de değişmemiştir.
     pub stamp: u64,
     /// Görünür üst düzey pencerelerin kapladığı alanlar (kabuk ve kendi pencerelerimiz hariç).
@@ -77,6 +79,10 @@ pub enum Event {
     Entered(isize),
     /// Topa vurdu; hız kare birimi/sn.
     Kick { vx: f32, vy: f32 },
+    /// Topu ikiye kesti; hamlenin yönü.
+    Cut { dir: f32 },
+    /// Sarsılan pencerenin yan duvarına çarptı; -1 sol, 1 sağ.
+    Bump { side: f32, force: f32 },
 }
 
 /// Gövdenin ne yaptığı; esneme ve savrulma buna göre hesaplanır. Sayılar 0..=1 ilerleme.
@@ -98,6 +104,8 @@ pub enum Act {
     Climb(f32),
     /// İpsiz yolculuk; basamaklarda bir sekiş, ötekilerde yolun tamamı.
     Ride(Rise, f32),
+    /// Sarsılan pencerede savrulma; pencereye göre hızı (kare birimi/sn).
+    Tumble(f32),
 }
 
 /// İpsiz yolculuğun o anı; basamak ve bulut buna göre çizilir.

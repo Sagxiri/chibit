@@ -1,5 +1,21 @@
 # Sürüm notları
 
+## 0.6.0 (28 Aralık 2026)
+
+### Eklenenler
+- Karakterler yukarıdaki imleci de yakalıyor: Skirk ve Saber uçarak, Layla bulutuyla, Nilou su basamaklarından sekerek, Chiori ip atarak. Hem "Kovalamaca" hem "Yanıma gel" için geçerli.
+- Skirk top oyununda topa vurmuyor, ikiye kesiyor; biraz sonra yeni top düşüyor.
+- Karakter açık bir klasörün içindeyken pencere sağa sola sallanırsa duvarlara çarpıyor, durunca başı dönüyor (Windows).
+- Sohbet için hesap seçimi: Claude, Codex veya Antigravity. Menüdeki "Sohbet" satırından seçiliyor.
+- Uyurken başının üstünde üç "z" yükseliyor.
+
+### Düzeltmeler
+- Karakter, elinde tuttuğun topa artık vurmuyor.
+- Menü küçük ekranda taşmıyor.
+
+### Bilinen sınırlar
+- Antigravity gerçek bir hesapla denenmedi; `agy` komut satırı aracını ister.
+
 ## 0.5.0 (28 Aralık 2026)
 
 Programın adı artık Chibit. 0.4.0'daki ayarlar ilk açılışta kendiliğinden taşınır; önce eski programı "Tamamen kapat" ile kapat.

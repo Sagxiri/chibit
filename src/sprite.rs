@@ -151,6 +151,8 @@ pub struct Character {
     pub climbs: bool,
     /// `"dance": true`: sayfada özel dans satırları var.
     pub dances: bool,
+    /// `"cut": true`: top oyununda topa vurmaz, keser.
+    pub cuts: bool,
     /// Yükseğe çıkma biçimi; olağanı iptir.
     pub rise: Rise,
     /// `"greeting"`: menüden seçilince söylediği söz.
@@ -190,6 +192,7 @@ pub fn list(root: &Path) -> Vec<Character> {
             let stride = value.get("jump").and_then(|v| v.as_str()) == Some("run");
             let climbs = value.get("climb").and_then(|v| v.as_bool()) == Some(true);
             let dances = value.get("dance").and_then(|v| v.as_bool()) == Some(true);
+            let cuts = value.get("cut").and_then(|v| v.as_bool()) == Some(true);
             let rise = Rise::parse(value.get("rise").and_then(|v| v.as_str()));
             let text = |key: &str, max| {
                 value.get(key).and_then(|v| v.as_str()).map(|t| plain(t.trim(), max)).filter(|t| !t.is_empty())
@@ -199,7 +202,7 @@ pub fn list(root: &Path) -> Vec<Character> {
                 [a, b] => Some([color(a.as_str()?)?, color(b.as_str()?)?]),
                 _ => None,
             });
-            Some(Character { id, name, nature, stride, climbs, dances, rise, greeting, show, showing, trail })
+            Some(Character { id, name, nature, stride, climbs, dances, cuts, rise, greeting, show, showing, trail })
         })
         .collect();
     found.sort_by(|a, b| a.name.cmp(&b.name));

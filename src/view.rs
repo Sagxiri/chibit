@@ -492,4 +492,143 @@ mod tests {
             save(name, frames);
         }
     }
+
+    /// Gözle bakmak için: ORNEK_KLASOR=klasör cargo test --lib ornek_hareket -- --ignored
+    /// İmleci yakalama, topu kesme, uyku ve sarsılan pencere; her karakter kendi kareleriyle.
+    #[test]
+    #[ignore]
+    fn ornek_hareket() {
+        use crate::brain::Brain;
+        use crate::toys::{Ball, Half, ball_image};
+        use crate::types::{Event, Input, Rect, Surface, World};
+        let dir = std::env::var("ORNEK_KLASOR").unwrap();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("karakter");
+        const DT: f32 = 1.0 / 60.0;
+        let (side, s) = (430i32, 0.55);
+        let save = |name: String, frames: &[Canvas]| {
+            let n = frames.len() as u32;
+            let mut out = image::RgbaImage::new(side as u32 * n.min(8), side as u32 * n.div_ceil(8).max(1));
+            for (i, c) in frames.iter().enumerate() {
+                for y in 0..c.h {
+                    for x in 0..c.w {
+                        let q = &c.px[((y * c.w + x) * 4) as usize..][..4];
+                        let edge = x == 0 || y == 0;
+                        let v = if edge { [70, 80, 90, 255] } else { [q[2], q[1], q[0], 255] };
+                        out.put_pixel((i as i32 % 8 * side + x) as u32, (i as i32 / 8 * side + y) as u32, image::Rgba(v));
+                    }
+                }
+            }
+            out.save(format!("{dir}/{name}.png")).unwrap();
+        };
+        let (whole, mut half) = (ball_image((44.0 * s) as i32), Canvas::default());
+        // ORNEK_KARAKTER verilmezse hepsi.
+        let only = std::env::var("ORNEK_KARAKTER").ok();
+        for who in crate::sprite::list(&root).into_iter().filter(|c| only.as_ref().is_none_or(|o| *o == c.id)) {
+            let mut sheet = Sheet::load(&root.join(&who.id)).unwrap();
+            for scene in ["yakala", "kes", "uyku", "sars"] {
+                if scene == "kes" && !who.cuts {
+                    continue;
+                }
+                let mut b = Brain::new(5, 90.0, 409.0);
+                b.set_nature(who.nature);
+                (b.stride, b.climbs, b.dances, b.rise, b.cuts) = (who.stride, who.climbs, who.dances, who.rise, who.cuts);
+                let (mut p, mut m, mut e, mut frames) = (Painter::default(), Motion::default(), Effects::default(), Vec::new());
+                m.temper = who.nature.temper();
+                p.glide = who.trail;
+                let mut ball = Ball::new(300.0, 120.0, 22.0 * s);
+                let mut halves: Vec<Half> = Vec::new();
+                let (every, count, first, last) = match scene {
+                    "yakala" => (9, 32, 60, 400),
+                    "kes" => (3, 32, 60, 900),
+                    "uyku" => (18, 16, 300, 700),
+                    _ => (6, 32, 60, 500),
+                };
+                let (mut old, mut n, mut on) = (0.0, 0, scene != "kes");
+                for i in 0..last {
+                    let t = i as f32 * DT;
+                    // Sarsılan pencere: iki saniye sağa sola, sonra durur.
+                    let x0 = if scene == "sars" { 85.0 + 80.0 * ((t - 1.0).clamp(0.0, 1.963) * 16.0).sin() } else { 0.0 };
+                    let x1 = if scene == "sars" { x0 + 260.0 } else { side as f32 };
+                    let w = World {
+                        areas: vec![Rect { left: x0, top: 0.0, right: x1, bottom: 410.0 }],
+                        surfaces: vec![Surface { id: 0, left: x0, right: x1, y: 410.0 }],
+                        cursor: if scene == "yakala" { (340.0, 90.0) } else { (1e4, 400.0) },
+                        ball: (scene == "kes").then_some((ball.x, ball.y)),
+                        hour: 14,
+                        ..World::default()
+                    };
+                    if scene == "sars" {
+                        b.room_moved(x0 - old, 0.0, DT, (x0, x1), s);
+                        old = x0;
+                    }
+                    let input = match scene {
+                        "yakala" => Input::Come,
+                        "kes" => Input::Ball,
+                        "uyku" => Input::Nap,
+                        _ => Input::TalkEnd,
+                    };
+                    let pose = b.tick(DT, &w, (i == 60).then_some(input).as_slice(), s);
+                    match pose.event {
+                        Some(Event::Cut { dir }) => {
+                            e.slash(ball.x, ball.y, s, dir, who.trail);
+                            halves = Half::pair(&ball, &whole, dir, s).into();
+                            ball = Ball::new(1e4, 1e4, ball.r);
+                            on = true;
+                        }
+                        Some(Event::Bump { side, force }) => {
+                            e.bump(pose.x + side * 44.0 * s, pose.y - 70.0 * s, s, side, force);
+                            m.poke(5.0 + 8.0 * force);
+                        }
+                        _ => {}
+                    }
+                    let mut puffs = Vec::new();
+                    let look = m.update(DT, &pose, 0, s, &mut puffs);
+                    if matches!(pose.act, Act::Ride(Rise::Glide, k) if (0.2..0.92).contains(&k)) && i % 3 == 0 {
+                        e.spark(pose.x, pose.y - 80.0 * s, s, who.trail);
+                    }
+                    e.update(DT, pose.sleeping);
+                    p.paint(&mut sheet, &pose, &look, None, &e, s);
+                    let show = on && i >= first && n % every == 0;
+                    n += u32::from(on && i >= first);
+                    if scene == "kes" {
+                        ball.step(DT, &w);
+                    }
+                    let places: Vec<_> = halves.iter_mut().enumerate().filter_map(|(k, h)| Some((k, h.step(DT, &w)?))).collect();
+                    if frames.len() == count {
+                        break;
+                    }
+                    if !show {
+                        continue;
+                    }
+                    let mut c = Canvas::default();
+                    c.reset(0, 0, side, side);
+                    c.slab(215.0, 215.0, 430.0, 430.0, 0.0, [104, 124, 140], 1.0);
+                    if scene == "sars" {
+                        c.slab((x0 + x1) / 2.0, 330.0, x1 - x0, 170.0, 0.0, [236, 240, 244], 1.0);
+                    }
+                    c.slab(215.0, 421.0, 430.0, 18.0, 0.0, [40, 50, 60], 1.0);
+                    let mut lay = |l: &Canvas| c.draw(Picture { w: l.w, h: l.h, px: &l.px }, Affine::shift(l.left as f32, l.top as f32), 1.0, None);
+                    if let Some(r) = &pose.rope {
+                        paint_rope(&mut half, r, pose.y - 78.0 * s, t, s);
+                        lay(&half);
+                    }
+                    if scene == "kes" {
+                        paint_image(&mut half, &whole, &Placed { x: ball.x.min(900.0), y: ball.y.min(900.0), side: ball.r * 2.0, squash: 0.0, angle: ball.angle });
+                        lay(&half);
+                        for (k, place) in &places {
+                            paint_image(&mut half, &halves[*k].image, place);
+                            lay(&half);
+                        }
+                    }
+                    lay(&p.canvas);
+                    if scene == "yakala" {
+                        c.slab(340.0, 90.0, 14.0, 3.0, 0.0, [255, 255, 255], 1.0);
+                        c.slab(340.0, 90.0, 3.0, 14.0, 0.0, [255, 255, 255], 1.0);
+                    }
+                    frames.push(c);
+                }
+                save(format!("{scene}-{}", who.id), &frames);
+            }
+        }
+    }
 }

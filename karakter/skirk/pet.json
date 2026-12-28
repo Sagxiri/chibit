@@ -5,5 +5,6 @@
   "spritesheetPath": "spritesheet.png",
   "license": "unspecified",
   "rise": "glide",
-  "climb": true
+  "climb": true,
+  "cut": true
 }

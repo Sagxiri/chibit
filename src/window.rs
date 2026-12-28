@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 
+use crate::chat::Provider;
 use crate::types::{Input, Nature, Reaction, Trick};
 
 #[cfg(windows)]
@@ -44,6 +45,8 @@ pub enum MenuCmd {
     Focus,
     /// Kombin, dize veya öğüt söylet.
     Tell,
+    /// Sohbetin bağlanacağı araç.
+    Chat(Provider),
     Quit,
 }
 
@@ -63,6 +66,7 @@ pub struct MenuState {
     pub focusing: bool,
     /// Şu an bir klasörün içinde.
     pub inside: bool,
+    pub chat: Provider,
 }
 
 /// Bundan fazla hareket sürükleme sayılır (piksel).
@@ -93,6 +97,8 @@ pub const CMD_TELL: usize = 27;
 pub const CMD_DANCE: usize = 28;
 pub const CMD_DRILL: usize = 29;
 pub const CMD_DOLL: usize = 32;
+/// Sırası `Provider::ALL` ile aynı.
+pub const CMD_CHAT: usize = 40;
 pub const CMD_SIZE: usize = 10;
 pub const CMD_CHARACTER: usize = 100;
 const MAX_CHARACTERS: usize = 50;
@@ -165,6 +171,9 @@ pub fn command(id: usize) -> Option<MenuCmd> {
         CMD_QUIT => Some(MenuCmd::Quit),
         i if (CMD_SIZE..CMD_SIZE + 3).contains(&i) => {
             Some(MenuCmd::SetSize((i - CMD_SIZE) as u8))
+        }
+        i if (CMD_CHAT..CMD_CHAT + Provider::ALL.len()).contains(&i) => {
+            Some(MenuCmd::Chat(Provider::ALL[i - CMD_CHAT]))
         }
         i if (CMD_CHARACTER..CMD_CHARACTER + MAX_CHARACTERS).contains(&i) => {
             Some(MenuCmd::SetCharacter(i - CMD_CHARACTER))

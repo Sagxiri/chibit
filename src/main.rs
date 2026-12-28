@@ -18,7 +18,7 @@ use karakter::settings::Settings;
 use karakter::sprite::{self, Character, Sheet};
 use karakter::stage::Canvas;
 use karakter::system;
-use karakter::toys::{Ball, Cargo, Moment, Placed, ball_image};
+use karakter::toys::{Ball, Cargo, Half, Moment, Placed, ball_image};
 use karakter::types::{Act, Anim, Errand, Event, IconSpot, Input, Nature, Pose, Reaction, Rect, Rise, Surface, World};
 use karakter::view::{FolderView, Painter, paint_image, paint_rope};
 use karakter::window::{self, Layer, MenuCmd, MenuState, Overlay, PetWindow, UiEvent};
@@ -95,6 +95,10 @@ struct Toy {
     /// Tutulurken imlecin son yeri ve yumuşatılmış hızı.
     hand: Option<((f32, f32), (f32, f32))>,
     pressed: bool,
+    /// Kesilen topun parçaları.
+    halves: Vec<(Half, Overlay, Canvas)>,
+    /// Kesildikten sonra yeni topun düşmesine kalan süre.
+    wait: f32,
 }
 
 fn main() {
@@ -158,7 +162,7 @@ fn run() -> Result<(), String> {
     let mut burst = false;
     let mut wiggle = Wiggle { layer: Overlay::new(Layer::Above)?, canvas: Canvas::default(), at: Instant::now() };
     let mut panel = Panel::new(menu_state(&settings, false, false, &characters, character, false))?;
-    let mut chat = Chat::default();
+    let mut chat = Chat::new(settings.chat);
     let mut portrait_dpi = 0.0;
     let mut rope = Overlay::new(Layer::Above)?;
     let mut rope_canvas = Canvas::default();
@@ -176,6 +180,7 @@ fn run() -> Result<(), String> {
     brain.stride = characters[character].stride;
     brain.climbs = characters[character].climbs;
     brain.dances = characters[character].dances;
+    brain.cuts = characters[character].cuts;
     brain.rise = characters[character].rise;
     let mut messenger = Messenger::new(seed ^ 0x9E37_79B9_7F4A_7C15);
 
@@ -248,9 +253,21 @@ fn run() -> Result<(), String> {
                 spots.add_to(&mut world, &icons, &settings, carrying.icon(), now);
             }
         }
+        match &mut inside {
+            Some(i) => {
+                let (x, y) = last_pose.map_or((0.0, 0.0), |p| (p.x, p.y));
+                follow(i, &mut world, &mut brain, dt, SIZES[usize::from(settings.size.min(2))] * world::dpi_scale_at(x, y));
+            }
+            None => brain.room_gone(),
+        }
+        if brain.hunting() && !hidden {
+            // Havada peşinden giderken imlecin yeri her karede okunur.
+            world.cursor = window::cursor();
+        }
         desk.attend(brain.on_icon(), inside.is_some(), hidden || (fullscreen && inside.is_none()));
         world.music = ear.music();
         world.ball = toy.as_ref().map(|t| (t.ball.x, t.ball.y));
+        world.ball_held = toy.as_ref().is_some_and(|t| t.ball.held);
 
         let mut inputs = std::mem::take(&mut late);
         let mut shout = Vec::new();
@@ -294,6 +311,9 @@ fn run() -> Result<(), String> {
                 // Sözünü okuyacak kadar bekleyip yapar.
                 deed = Some((d, now + Duration::from_millis(1600)));
             }
+        }
+        if let Some((text, failed)) = chat.checked() {
+            panel.answer(&text, failed);
         }
         if let Some((d, _)) = deed.filter(|d| now >= d.1) {
             deed = None;
@@ -405,6 +425,7 @@ fn run() -> Result<(), String> {
                                 brain.stride = c.stride;
                                 brain.climbs = c.climbs;
                                 brain.dances = c.dances;
+                                brain.cuts = c.cuts;
                                 brain.rise = c.rise;
                                 painter.glide = c.trail;
                                 chat.forget();
@@ -463,6 +484,10 @@ fn run() -> Result<(), String> {
                                 brain.let_go();
                                 carrying.cancel();
                             }
+                        }
+                        MenuCmd::Chat(p) => {
+                            settings.chat = p;
+                            panel.answer(&chat.choose(p), false);
                         }
                         MenuCmd::Focus => {
                             let start = focus.is_none();
@@ -764,6 +789,19 @@ fn run() -> Result<(), String> {
                         effects.dust(t.ball.x, t.ball.y, scale, 0.5, 0.0);
                     }
                 }
+                Some(Event::Cut { dir }) => {
+                    if let Some(t) = &mut toy
+                        && !t.ball.held
+                        && t.wait <= 0.0
+                    {
+                        effects.slash(t.ball.x, t.ball.y, scale, dir, painter.glide);
+                        t.split((pose.x, pose.y), dir, scale, &world);
+                    }
+                }
+                Some(Event::Bump { side, force }) => {
+                    effects.bump(pose.x + side * 44.0 * scale, pose.y - 70.0 * scale, scale, side, force);
+                    motion.poke(5.0 + 8.0 * force);
+                }
                 _ => {}
             }
             if let Some((id, pickup_pose, since, wanted)) = carrying.waiting {
@@ -944,13 +982,8 @@ fn visit(i: &mut Inside, icons: &Snapshot, world: &mut World, brain: &mut Brain,
     let Some((view, r)) = now else { return };
     let mut at = at;
     match old {
-        Some((v, o)) if v == view => {
-            let (dx, dy) = (r.left - o.left, r.bottom - o.bottom);
-            if (dx, dy) != (0.0, 0.0) {
-                brain.shift(dx, dy);
-                at = (at.0 + dx, at.1 + dy);
-            }
-        }
+        // Yer değiştirmesini `follow` işler.
+        Some((v, o)) if v == view => i.view = Some((view, o)),
         _ => {
             // Pencerenin üstünden içine düşer.
             at = ((r.left + r.right) / 2.0, (r.bottom - 420.0 * s).max(r.top + 210.0 * s));
@@ -964,11 +997,26 @@ fn visit(i: &mut Inside, icons: &Snapshot, world: &mut World, brain: &mut Brain,
         bottom: at.1,
     };
     i.covered = world::covered(view, &body);
+    world.icons.clear();
+    world.can_carry = false;
+}
+
+/// Açık klasör penceresini her karede izler; sürüklenince içindeki karakter de sarsılır.
+fn follow(i: &mut Inside, world: &mut World, brain: &mut Brain, dt: f32, s: f32) {
+    let Some((view, o)) = i.view else {
+        brain.room_gone();
+        return;
+    };
+    // Kapandıysa sıradaki `visit` fark eder.
+    let r = world::view_rect(view).unwrap_or(o);
+    let (dl, dr) = (r.left - o.left, r.right - o.right);
+    // Tek kenar oynadıysa taşınma değil boyutlandırmadır.
+    let dx = if (dl - dr).abs() < 1.5 { dl } else { 0.0 };
+    brain.room_moved(dx, r.bottom - o.bottom, dt, (r.left, r.right), s);
+    i.view = Some((view, r));
     let floor = r.bottom - 4.0;
     world.areas = vec![Rect { bottom: floor, ..r }];
     world.surfaces = vec![Surface { id: 0, left: r.left, right: r.right, y: floor }];
-    world.icons.clear();
-    world.can_carry = false;
 }
 
 /// İmlecin altındaki görünen klasör simgesi.
@@ -1064,10 +1112,38 @@ impl Toy {
             image: ball_image((r * 2.0).round().max(8.0) as i32 * 2),
             hand: None,
             pressed: false,
+            halves: Vec::new(),
+            wait: 0.0,
         })
     }
 
+    /// Topu ikiye ayırır; yenisi biraz sonra yukarıdan düşer.
+    fn split(&mut self, from: (f32, f32), dir: f32, scale: f32, world: &World) {
+        self.halves = Half::pair(&self.ball, &self.image, dir, scale)
+            .into_iter()
+            .filter_map(|h| Some((h, Overlay::new(Layer::Above).ok()?, Canvas::default())))
+            .collect();
+        self.layer.hide();
+        self.wait = 1.4;
+        let (r, a) = (self.ball.r, area_at(world, from.0, from.1));
+        // Savrulduğu tarafın tersine değil, daha geniş olan yana düşer.
+        let side = if from.0 > (a.left + a.right) / 2.0 { -1.0 } else { 1.0 };
+        self.ball = Ball::new(from.0 + side * 300.0 * scale, (from.1 - 520.0 * scale).max(a.top + r), r);
+        self.ball.throw(side * 120.0 * scale, 0.0);
+        (self.hand, self.pressed) = (None, window::left_button());
+    }
+
     fn step(&mut self, dt: f32, world: &World) {
+        self.halves.retain_mut(|(h, layer, canvas)| {
+            let Some(place) = h.step(dt, world) else { return false };
+            paint_image(canvas, &h.image, &place);
+            layer.draw(canvas.left, canvas.top, canvas.w, canvas.h, &canvas.px);
+            true
+        });
+        if self.wait > 0.0 {
+            self.wait -= dt;
+            return;
+        }
         let down = window::left_button();
         let at = window::cursor();
         if down && !self.pressed && self.layer.under_cursor() {
@@ -1190,6 +1266,7 @@ fn mood(p: &Pose) -> &'static str {
         Act::Run => "Koşuyor",
         Act::Crouch(_) | Act::Air => "Havada",
         Act::Dance => "Dans ediyor",
+        Act::Tumble(_) => "Duvarlara çarpıyor",
         Act::Held => "Elinde sallanıyor",
         Act::Throw(_) | Act::Climb(_) => "İpe tırmanıyor",
         Act::Ride(Rise::Glide, _) => "Uçuyor",
@@ -1221,6 +1298,7 @@ fn menu_state(s: &Settings, hidden: bool, autostart: bool, characters: &[Charact
         // Panele ayrıca bildirilir (`set_focusing`).
         focusing: false,
         inside,
+        chat: s.chat,
     }
 }
 

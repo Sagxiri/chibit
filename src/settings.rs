@@ -4,6 +4,7 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 
+use crate::chat::Provider;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -22,6 +23,8 @@ pub struct Settings {
     pub size: u8,
     /// Masaüstü simgelerinin yerini değiştirebilir.
     pub touch_icons: bool,
+    /// Sohbetin bağlandığı araç: claude, codex veya antigravity.
+    pub chat: Provider,
     /// 0: kendiliğinden mesaj yok.
     pub messages_per_hour: f32,
     pub exam_dates: Vec<Exam>,
@@ -42,6 +45,7 @@ impl Default for Settings {
             quiet: false,
             size: 1,
             touch_icons: true,
+            chat: Provider::default(),
             messages_per_hour: 1.5,
             exam_dates: Vec::new(),
         }
@@ -78,6 +82,7 @@ impl Settings {
                 .as_u64()
                 .map_or(d.size, |n| n.min(MAX_SIZE as u64) as u8),
             touch_icons: v["touch_icons"].as_bool().unwrap_or(d.touch_icons),
+            chat: Provider::deserialize(&v["chat"]).unwrap_or(d.chat),
             messages_per_hour: v["messages_per_hour"]
                 .as_f64()
                 .map_or(d.messages_per_hour, |n| {

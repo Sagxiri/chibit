@@ -60,7 +60,7 @@ Ciddi, ama yemeğe düşkün. Seçilince selam verir, isteyince yemeğini yer, i
 <img src="belgeler/gorsel/skirk.gif" alt="Skirk kılıçlarını çaprazlıyor ve havada süzülüyor" width="164" align="left">
 
 ### Skirk
-Soğuk, az konuşur. Çift kılıçla çalışır, 25 dakikalık odak süresi tutar, havada uyur, tırmanmak yerine uçar.
+Soğuk, az konuşur. Çift kılıçla çalışır, topa vurmaz, ikiye keser, 25 dakikalık odak süresi tutar, havada uyur, tırmanmak yerine uçar.
 
 <br clear="left">
 
@@ -73,7 +73,9 @@ Soğuk, az konuşur. Çift kılıçla çalışır, 25 dakikalık odak süresi tu
 | Fareyi üzerinde gezdir | Okşar |
 | Tepsi simgesi | Sol tık gösterir veya gizler, sağ tık menüyü açar |
 
-Top, kovalamaca ve saklambaç var. Hızlı fareye, yeni pencereye ve aradan sonra dönüşüne tepki verir. Windows'ta müzik çalınca dans da eder.
+Top, kovalamaca ve saklambaç var. Hızlı fareye, yeni pencereye ve aradan sonra dönüşüne tepki verir. Fareyi yukarıda tutarsan peşinden kendi yoluyla gelir: iple, bulutla, su basamaklarından sekerek veya uçarak.
+
+Windows'ta müzik çalınca dans da eder. Açık bir klasörün içindeyken pencereyi sağa sola sallarsan duvarlara çarpar, sonunda başı döner.
 
 ## Altyapı
 
@@ -86,7 +88,23 @@ Top, kovalamaca ve saklambaç var. Hızlı fareye, yeni pencereye ve aradan sonr
 - Dosyalarını açmaz, taşımaz, silmez. Windows'ta yalnız masaüstü simgelerinin yerini değiştirebilir; menüden kapatılır.
 - Ses kaydetmez. Windows'ta yalnız hoparlörün ses düzeyini okur.
 - Sohbete yazmadıkça internete bağlanmaz.
-- **Sohbet isteğe bağlıdır.** Bilgisayarında kurulu [Claude Code](https://claude.com/product/claude-code)'u araçsız çalıştırır ve kendi kotandan harcar. Yazdığın, son 8 konuşma, saat ve karakterin o an ne yaptığı gönderilir. Ekranını ve dosyalarını göremez.
+- **Sohbet isteğe bağlıdır.** Bilgisayarındaki Claude Code, Codex veya Antigravity ile konuşur ve kendi kotandan harcar. Yazdığın, son 8 konuşma, saat ve karakterin o an ne yaptığı gönderilir. Ekranına ve dosyalarına erişemez.
+- **Şifren Chibit'ten geçmez.** Girişi aracın kendi penceresinde yaparsın. Araç değiştirince konuşma silinir. Chibit konuşmayı kaydetmez; Antigravity kendi geçmişinde tutabilir.
+
+<details>
+<summary><b>Sohbeti bağlama</b></summary>
+
+Menüde **Sohbet** satırından birini seç; hazır olup olmadığını söyler. Oturum açık değilse Windows'ta aynı düğmeye bir daha bas, aracın kendi giriş penceresi açılır. Linux'ta aşağıdaki komutu çalıştır.
+
+| | Gereken | Giriş komutu |
+|---|---|---|
+| Claude | [Claude Code](https://claude.com/product/claude-code) veya Claude masaüstü uygulaması | `claude auth login` |
+| Codex | [Codex](https://developers.openai.com/codex) uygulaması veya komut satırı | `codex login` |
+| Antigravity | [`agy` komut satırı](https://antigravity.google/docs/cli); masaüstü uygulaması tek başına yetmez | `agy login` |
+
+Antigravity desteği belgelerine göre yazıldı, gerçek bir hesapla henüz denenmedi.
+
+</details>
 
 ## Kurulum
 
@@ -105,11 +123,11 @@ tar xzf Chibit-linux-x86_64.tar.gz
 - X11 veya XWayland gerekir. Wayland'de yalnız X11 ile çalışan pencerelerin üstüne çıkabilir.
 - Masaüstü simgeleriyle oynamaz ve müziğe kendiliğinden dans etmez.
 - GNOME'da tepsi simgesi için AppIndicator eklentisi gerekir; eklenti yoksa gizlenen karakter, programı yeniden açınca geri gelir.
-- Linux için ilk sürümdür. Wayland, tepsi simgesi ve birden fazla ekran gerçek bir bilgisayarda denenmedi.
+- Wayland, tepsi simgesi ve birden fazla ekran gerçek bir bilgisayarda denenmedi.
 
 </details>
 
-**0.4.0'dan geçiş.** Önce eski programı **Tamamen kapat** ile kapat. Ayarların kendiliğinden taşınır.
+**Güncelleme.** Eski programı **Tamamen kapat** ile kapat, sonra dosyayı yenisiyle değiştir. Ayarların kalır.
 
 **Kaldırma.** "Açılışta tepside beklesin" açıksa önce onu kapat. Menüden **Tamamen kapat** de, sonra programı ve ayar klasörünü sil: Windows'ta `%LOCALAPPDATA%\Chibit`, Linux'ta `~/.local/share/chibit`.
 

@@ -9,6 +9,9 @@ const PIXEL: f32 = 4.0;
 const STEP: f32 = 0.05;
 const MAX_PARTS: usize = 24;
 const MAX_BITS: usize = 60;
+/// Uykudaki harflerin ömrü ve arası: başının üstünde hep üç tane durur.
+const SNORE_LIFE: f32 = 2.4;
+const SNORE_GAP: f32 = SNORE_LIFE / 3.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -16,6 +19,8 @@ enum Kind {
     Paper,
     /// Süzülürken geride kalan ışık pikseli.
     Spark,
+    /// Kılıcın havada bıraktığı yay; `spin` yönü, `r` yarıçapı.
+    Slash,
 }
 
 /// Ekranda serbest uçan parça; yeri ekran pikseli.
@@ -124,6 +129,8 @@ enum Motion {
     Orbit,
     /// Yukarıdan ele iner.
     Drop,
+    /// Uyku harfi: yana doğru yükselir, yükseldikçe büyür.
+    Snore,
 }
 
 struct Part {
@@ -178,7 +185,8 @@ impl Effects {
                     self.push(Heart, Motion::Rise, x, -176.0, -1.0 - i as f32 * 0.2, 1.4, 0.0);
                 }
             }
-            Reaction::Sleepy => self.rise(Sleep, 1),
+            // Harfler uyuyunca kendiliğinden çıkar.
+            Reaction::Sleepy => self.snore(),
             Reaction::Inspect => self.pop(Question, 2.0),
             Reaction::Lift | Reaction::Back => self.rise(Star, 2),
             Reaction::GoIn => self.pop(Exclaim, 1.0),
@@ -200,6 +208,10 @@ impl Effects {
     /// Dansta vuruşla çıkan nota.
     pub fn note(&mut self) {
         self.rise(Icon::Note, 1);
+    }
+
+    fn snore(&mut self) {
+        self.push(Icon::Sleep, Motion::Snore, 30.0, -146.0, 0.0, SNORE_LIFE, 0.0);
     }
 
     fn rise(&mut self, icon: Icon, n: u32) {
@@ -242,9 +254,9 @@ impl Effects {
     pub fn update(&mut self, dt: f32, sleeping: bool) {
         let dt = if dt.is_finite() { dt.clamp(0.0, 1.0) } else { 0.0 };
         self.sleep_clock = if sleeping { self.sleep_clock + dt } else { 0.0 };
-        if self.sleep_clock >= 3.0 {
-            self.sleep_clock = 0.0;
-            self.rise(Icon::Sleep, 1);
+        if self.sleep_clock >= SNORE_GAP {
+            self.sleep_clock -= SNORE_GAP;
+            self.snore();
         }
         if !self.bits.is_empty() {
             for b in &mut self.bits {
@@ -255,7 +267,7 @@ impl Effects {
                 let (drag, g) = match b.kind {
                     Kind::Dust => (5.0, 0.0),
                     Kind::Paper => (1.6, 85.0 * b.r),
-                    Kind::Spark => (0.0, 0.0),
+                    Kind::Spark | Kind::Slash => (0.0, 0.0),
                 };
                 b.vx -= b.vx * (drag * dt).min(1.0);
                 b.vy += (g - b.vy * drag) * dt;
@@ -307,6 +319,48 @@ impl Effects {
         });
     }
 
+    /// Kesişin yayı ve kıvılcımları. `x`, `y`: kesilen şeyin ortası; `dir`: hamlenin yönü.
+    pub fn slash(&mut self, x: f32, y: f32, scale: f32, dir: f32, rgb: Option<[[u8; 3]; 2]>) {
+        let [light, dark] = rgb.unwrap_or([[214, 246, 255], [92, 84, 190]]);
+        for (r, rgb) in [(104.0, dark), (92.0, light)] {
+            self.bit(Bit { kind: Kind::Slash, x, y, r: r * scale, spin: dir, life: 0.30, rgb, ..Bit::NEW });
+        }
+        for i in 0..8 {
+            let (k, j) = (self.next(), self.next());
+            let up = if i % 2 == 0 { -1.0 } else { 1.0 };
+            self.bit(Bit {
+                kind: Kind::Spark,
+                x,
+                y,
+                vx: dir * (60.0 + 330.0 * k) * scale,
+                vy: up * (30.0 + 210.0 * j) * scale,
+                r: (4.0 + 4.0 * j) * scale,
+                life: 0.25 + 0.25 * k,
+                rgb: if i % 3 == 0 { dark } else { light },
+                ..Bit::NEW
+            });
+        }
+    }
+
+    /// Duvara çarpma: sarı kıvılcımlar duvardan içeri saçılır.
+    pub fn bump(&mut self, x: f32, y: f32, scale: f32, side: f32, force: f32) {
+        self.dust(x, y, scale, 0.4 * force, side);
+        for _ in 0..4 + (5.0 * force) as u32 {
+            let (k, j) = (self.next(), self.next());
+            self.bit(Bit {
+                kind: Kind::Spark,
+                x,
+                y,
+                vx: -side * (40.0 + 300.0 * k * force) * scale,
+                vy: (j - 0.65) * 420.0 * scale,
+                r: (5.0 + 4.0 * k) * scale,
+                life: 0.28 + 0.25 * j,
+                rgb: if j < 0.5 { [255, 220, 110] } else { [255, 246, 200] },
+                ..Bit::NEW
+            });
+        }
+    }
+
     /// Klasörden saçılan kâğıtlar ve pırıltılar.
     pub fn papers(&mut self, x: f32, y: f32, scale: f32, n: u32) {
         const COLORS: [[u8; 3]; 5] = [[252, 250, 242], [250, 214, 110], [150, 200, 240], [244, 150, 140], [170, 220, 160]];
@@ -352,6 +406,22 @@ impl Effects {
                     let r = b.r * (1.0 - 0.6 * t);
                     c.slab(b.x, b.y, r, r, 0.0, b.rgb, 0.75 * (1.0 - t));
                 }
+                Kind::Slash => {
+                    // Önden süpürülür, arkadan söner; ortası kalındır.
+                    let (head, tail) = ((t * 2.6).min(1.0), ((t - 0.3) / 0.7).max(0.0));
+                    const N: usize = 18;
+                    for i in 0..N {
+                        let k = (i as f32 + 0.5) / N as f32;
+                        if k < tail || k > head {
+                            continue;
+                        }
+                        let a = -1.25 + 2.5 * k;
+                        let (sin, cos) = a.sin_cos();
+                        let wide = (1.0 - (2.0 * k - 1.0).powi(2)) * 0.15 * b.r + 1.0;
+                        let (px, py) = (b.x + b.spin * (cos - 0.62) * b.r, b.y + sin * b.r);
+                        c.slab(px, py, wide, 2.7 * b.r / N as f32, b.spin * a, b.rgb, 0.95 * (1.0 - t * t));
+                    }
+                }
                 Kind::Dust => {
                     let r = b.r * (0.6 + 0.9 * t);
                     c.blob(b.x, b.y, r, r * 0.8, [226, 220, 208], 0.62 * (1.0 - t), 0.55);
@@ -364,9 +434,10 @@ impl Effects {
                 }
             }
         }
-        let cell = (PIXEL * scale).round().max(1.0) as i32;
         for p in self.parts.iter().filter(|p| p.age >= 0.0) {
             let t = p.age / p.life;
+            let grow = if matches!(p.motion, Motion::Snore) { 0.75 + 0.6 * t } else { 1.0 };
+            let cell = (PIXEL * scale * grow).round().max(1.0) as i32;
             let (dx, dy) = match p.motion {
                 Motion::Rise => (((t + p.phase) * 9.0).sin() * 5.0, -48.0 * t),
                 Motion::Pop => (0.0, -14.0 * (p.age * 9.0).min(std::f32::consts::PI).sin()),
@@ -375,6 +446,7 @@ impl Effects {
                     (a.cos() * 58.0, a.sin() * 12.0)
                 }
                 Motion::Drop => (0.0, 110.0 * t),
+                Motion::Snore => (56.0 * t + (t * 7.0).sin() * 4.0, -118.0 * t),
             };
             let fade = ((1.0 - t) / 0.3).clamp(0.0, 1.0);
             let rows = p.icon.rows();
@@ -481,6 +553,8 @@ mod tests {
                 e.react(r);
                 e.dust(500.0, 700.0, scale, 1.0, 0.0);
                 e.papers(500.0, 650.0, scale, 6);
+                e.slash(500.0, 650.0, scale, 1.0, None);
+                e.bump(500.0, 650.0, scale, -1.0, 1.0);
                 let mut seen = false;
                 for _ in 0..100 {
                     e.update(0.06, false);
@@ -499,8 +573,11 @@ mod tests {
     #[test]
     fn sleeping_repeats_and_count_is_bounded() {
         let mut e = Effects::default();
-        for _ in 0..80 {
+        for i in 0..160 {
             e.update(0.05, true);
+            // Baştaki birikmeden sonra hep üç harf görünür.
+            let n = e.parts.iter().filter(|p| p.icon == Icon::Sleep).count();
+            assert!(i < 60 || n == 3, "{i} {n}");
         }
         assert!(e.active());
         for _ in 0..200 {

@@ -1,19 +1,14 @@
-//! Karakterle sohbet: bilgisayardaki Claude Code'u tek soruluk, araçsız çalıştırır.
-//! Yalnız kullanıcı yazınca çağrılır; yazılanlar diske kaydedilmez.
+//! Karakterle sohbet: kullanıcının seçtiği aracı tek soruluk, araçsız çalıştırır.
+//! Yalnız kullanıcı yazınca çağrılır; program yazılanları diske kaydetmez.
+
+mod agent;
 
 use crate::types::Nature;
+use agent::{Account, Trouble};
+pub use agent::Provider;
 use std::collections::VecDeque;
-use std::io::{Read, Write};
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
-use std::sync::mpsc::{Receiver, channel};
-use std::time::{Duration, Instant};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-const TIMEOUT: Duration = Duration::from_secs(45);
 /// Hatırlanan son konuşma sayısı.
 const MEMORY: usize = 8;
 const MAX_REPLY: usize = 260;
@@ -52,10 +47,51 @@ pub struct Reply {
 #[derive(Default)]
 pub struct Chat {
     past: VecDeque<(String, String)>,
-    waiting: Option<(String, Receiver<Result<String, String>>)>,
+    waiting: Option<(String, Receiver<Result<String, Trouble>>)>,
+    provider: Provider,
+    checking: Option<Receiver<Account>>,
+    /// Hesap bağlı değil; aynı düğmeye yeniden basınca giriş penceresi açılır.
+    unsigned: bool,
 }
 
 impl Chat {
+    pub fn new(provider: Provider) -> Self {
+        Chat { provider, ..Chat::default() }
+    }
+
+    /// Kullanıcı bir araç seçti. Paneldeki kutuda gösterilecek yazıyı döndürür.
+    pub fn choose(&mut self, p: Provider) -> String {
+        if p == self.provider && self.unsigned {
+            self.unsigned = false;
+            return match agent::login(p) {
+                Ok(()) => format!("Açılan pencerede {} hesabına gir, sonra buraya dönüp yaz.", p.name()),
+                Err(t) => t.text(p),
+            };
+        }
+        if p != self.provider {
+            // Bir araca yazılanlar öbürüne gönderilmez.
+            self.forget();
+        }
+        (self.provider, self.unsigned) = (p, false);
+        let (tx, rx) = channel();
+        std::thread::spawn(move || tx.send(agent::account(p)));
+        self.checking = Some(rx);
+        format!("{} hesabına bakıyorum…", p.name())
+    }
+
+    /// Hesap denetimi bittiyse sonucu; ikincisi: sorun var mı.
+    pub fn checked(&mut self) -> Option<(String, bool)> {
+        let got = match self.checking.as_ref()?.try_recv() {
+            Ok(got) => got,
+            Err(TryRecvError::Empty) => return None,
+            Err(_) => Account::Unknown,
+        };
+        self.checking = None;
+        self.unsigned = got == Account::SignedOut;
+        // Bu arada soru yazıldıysa kutu cevaba kalır.
+        (!self.busy()).then(|| verdict(self.provider, got))
+    }
+
     pub fn busy(&self) -> bool {
         self.waiting.is_some()
     }
@@ -74,9 +110,8 @@ impl Chat {
         let system = system(name, nature);
         let prompt = prompt(&self.past, name, hour, doing, &text);
         let (tx, rx) = channel();
-        std::thread::spawn(move || {
-            let _ = tx.send(run(&system, &prompt));
-        });
+        let p = self.provider;
+        std::thread::spawn(move || tx.send(agent::ask(p, &system, &prompt)));
         self.waiting = Some((text, rx));
     }
 
@@ -84,8 +119,8 @@ impl Chat {
         let (_, rx) = self.waiting.as_ref()?;
         let got = match rx.try_recv() {
             Ok(got) => got,
-            Err(std::sync::mpsc::TryRecvError::Empty) => return None,
-            Err(_) => Err("Cevap alınamadı. Bir daha dene.".into()),
+            Err(TryRecvError::Empty) => return None,
+            Err(_) => Err(Trouble::Odd),
         };
         let (asked, _) = self.waiting.take()?;
         Some(match got {
@@ -97,8 +132,20 @@ impl Chat {
                 }
                 Reply { text, deed, failed: false }
             }
-            Err(text) => Reply { text, deed: None, failed: true },
+            Err(t) => {
+                self.unsigned = t == Trouble::SignedOut;
+                Reply { text: t.text(self.provider), deed: None, failed: true }
+            }
         })
+    }
+}
+
+fn verdict(p: Provider, a: Account) -> (String, bool) {
+    match a {
+        Account::Ready => (format!("{} hesabın bağlı. Yaz, konuşalım.", p.name()), false),
+        Account::Unknown => (format!("Artık {} ile konuşuyoruz. Bir şey yaz, deneyelim.", p.name()), false),
+        Account::SignedOut => (Trouble::SignedOut.text(p), true),
+        Account::Missing => (Trouble::Missing.text(p), true),
     }
 }
 
@@ -155,108 +202,6 @@ fn parse(raw: &str) -> (String, Option<Deed>) {
     (text, deed)
 }
 
-fn run(system: &str, prompt: &str) -> Result<String, String> {
-    let exe = exe().ok_or("Claude Code bu bilgisayarda bulunamadı. Claude uygulamasını bir kez aç, sonra yeniden yaz.")?;
-    // Boş klasörde çalışır; hiçbir projenin ayarı veya notu karışmaz.
-    let dir = std::env::temp_dir().join("chibit-sohbet");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Sohbet klasörü açılamadı: {e}"))?;
-    let mut cmd = Command::new(exe);
-    cmd.current_dir(dir)
-        .args(["-p", "--model", "haiku", "--output-format", "json", "--tools", ""])
-        .args(["--strict-mcp-config", "--setting-sources", ""])
-        .args(["--disable-slash-commands", "--no-session-persistence"])
-        .args(["--system-prompt", system])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-    for (key, _) in std::env::vars_os() {
-        let name = key.to_string_lossy().to_uppercase();
-        if name != "CLAUDE_CONFIG_DIR" && (name.starts_with("CLAUDE") || name.starts_with("ANTHROPIC")) {
-            cmd.env_remove(&key);
-        }
-    }
-    let mut child = cmd.spawn().map_err(|e| format!("Claude Code açılamadı: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(prompt.as_bytes());
-    }
-    let mut stdout = child.stdout.take().ok_or("Cevap okunamadı.")?;
-    let reader = std::thread::spawn(move || {
-        let mut out = Vec::new();
-        let _ = stdout.read_to_end(&mut out);
-        out
-    });
-    let start = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) if start.elapsed() < TIMEOUT => std::thread::sleep(Duration::from_millis(40)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("Cevap çok gecikti. İnternetini kontrol edip bir daha dene.".into());
-            }
-        }
-    }
-    result(&reader.join().unwrap_or_default())
-}
-
-fn result(out: &[u8]) -> Result<String, String> {
-    let v: serde_json::Value = serde_json::from_slice(out).map_err(|_| "Claude Code beklenen cevabı vermedi. Bir daha dene.".to_string())?;
-    let text = v["result"].as_str().unwrap_or_default();
-    if v["is_error"].as_bool() != Some(true) && !text.is_empty() {
-        return Ok(text.into());
-    }
-    let low = text.to_lowercase();
-    Err(if low.contains("log in") || low.contains("login") || low.contains("auth") {
-        "Claude girişi gerekiyor. Claude uygulamasında oturum aç, sonra yeniden yaz.".into()
-    } else if low.contains("limit") {
-        "Claude kotan doldu. Yenilenince yine konuşuruz.".into()
-    } else {
-        "Claude cevap veremedi. Biraz sonra yeniden yaz.".into()
-    })
-}
-
-/// PATH'teki veya masaüstü uygulamasının indirdiği en yeni Claude Code.
-#[cfg(not(windows))]
-fn exe() -> Option<PathBuf> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    std::env::split_paths(&path)
-        .map(|d| d.join("claude"))
-        // Uygulama menüsünden açılınca kabuğun PATH ekleri gelmez.
-        .chain([".local/bin/claude", ".claude/local/claude"].map(|p| home.join(p)))
-        .find(|p| p.is_file())
-}
-
-#[cfg(windows)]
-fn exe() -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    if let Some(p) = std::env::split_paths(&path).map(|d| d.join("claude.exe")).find(|p| p.is_file()) {
-        return Some(p);
-    }
-    let children = |dir: PathBuf| std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
-    let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
-    // Komut satırı kurulumu PATH'e eklenmemiş olabilir.
-    if let Some(p) = var("USERPROFILE").map(|d| d.join(".local/bin/claude.exe")).filter(|p| p.is_file()) {
-        return Some(p);
-    }
-    // Masaüstü uygulaması sürüme ve kuruluma göre farklı yerlere indirir.
-    let local = var("LOCALAPPDATA")?;
-    let store = children(local.join("Packages"))
-        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("Claude_")))
-        .map(|p| p.join("LocalCache/Roaming/Claude"));
-    children(local.join("Claude-Data"))
-        .chain(store)
-        .chain(var("APPDATA").map(|d| d.join("Claude")))
-        .flat_map(|home| children(home.join("claude-code")))
-        .flat_map(|version| children(version.clone()).chain([version]))
-        .map(|build| build.join("claude.exe"))
-        .filter(|p| p.is_file())
-        .max_by_key(|p| p.metadata().and_then(|m| m.modified()).ok())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -273,11 +218,32 @@ mod tests {
     }
 
     #[test]
-    fn errors_are_explained() {
-        assert_eq!(result(br#"{"is_error":false,"result":"Selam"}"#), Ok("Selam".into()));
-        assert!(result(br#"{"is_error":true,"result":"Please log in"}"#).unwrap_err().contains("oturum"));
-        assert!(result(br#"{"is_error":true,"result":"usage limit reached"}"#).unwrap_err().contains("kotan"));
-        assert!(result(b"bozuk").is_err());
+    fn every_outcome_names_the_chosen_tool() {
+        for p in Provider::ALL {
+            for a in [Account::Ready, Account::Unknown, Account::SignedOut, Account::Missing] {
+                let (text, bad) = verdict(p, a);
+                assert!(text.contains(p.name()) && bad == matches!(a, Account::SignedOut | Account::Missing), "{text}");
+            }
+            assert!(Trouble::Limit.text(p).contains("kotan"));
+        }
+    }
+
+    #[test]
+    fn switching_tools_drops_the_talk() {
+        let mut c = Chat::new(Provider::Claude);
+        c.past.push_back(("Adım Ali".into(), "Memnun oldum.".into()));
+        let (tx, rx) = channel();
+        c.checking = Some(rx);
+        tx.send(Account::Ready).unwrap();
+        assert!(c.checked().is_some_and(|r| !r.1) && c.past.len() == 1 && !c.unsigned);
+        // Seçim, aracı bu bilgisayarda çalıştırmadan denenir.
+        let (tx, rx) = channel();
+        c.checking = Some(rx);
+        assert!(c.checked().is_none());
+        tx.send(Account::SignedOut).unwrap();
+        assert!(c.checked().is_some_and(|r| r.1) && c.unsigned);
+        c.forget();
+        assert!(c.past.is_empty() && c.provider == Provider::Claude);
     }
 
     #[test]
@@ -288,11 +254,15 @@ mod tests {
         assert!(p.contains("Kullanıcı: Adım ne?\nDeniz: Söylemedin.") && p.ends_with("Kullanıcı: Peki\nDeniz:"));
     }
 
-    /// Gerçek ajanla bir soru: cargo test --lib chat::tests::sor -- --ignored --nocapture
+    /// Gerçek araçla iki soru; araç CHIBIT_SOR ile seçilir (claude, codex, antigravity).
+    /// cargo test --lib chat::tests::sor -- --ignored --nocapture
     #[test]
     #[ignore]
     fn sor() {
-        let mut c = Chat::default();
+        use std::time::{Duration, Instant};
+        let wanted = std::env::var("CHIBIT_SOR").unwrap_or_default();
+        let p = Provider::ALL.into_iter().find(|p| p.name().to_lowercase() == wanted).unwrap_or_default();
+        let mut c = Chat::new(p);
         for q in ["Hadi benimle top oyna", "Az önce ne oynayalım dedim?"] {
             c.ask("Deniz", Nature::Plain, 15, "ayakta duruyor", q);
             let start = Instant::now();
@@ -300,10 +270,10 @@ mod tests {
                 if let Some(r) = c.poll() {
                     break r;
                 }
-                assert!(start.elapsed() < TIMEOUT + Duration::from_secs(5));
+                assert!(start.elapsed() < agent::TIMEOUT + Duration::from_secs(5));
                 std::thread::sleep(Duration::from_millis(50));
             };
-            println!("{:?} {:?} {}", start.elapsed(), r.deed, r.text);
+            println!("{} {:?} {:?} {}", p.name(), start.elapsed(), r.deed, r.text);
             assert!(!r.failed);
         }
     }

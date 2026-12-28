@@ -121,6 +121,41 @@ class Deneme:
         r = max(parcalar, key=lambda r: r.width * r.height)
         return p[1] + r.x + r.width // 2, p[2] + r.y + r.height // 2
 
+    def yetenekler(self):
+        """Yukarıdaki imleci herkes kendi yoluyla yakalar; Skirk topu keser; uyurken üç harf çıkar."""
+        for i, ad in enumerate(["chiori", "layla", "nilou", "saber", "skirk"]):
+            self.komut(100 + i)
+            self.fare(640, 780)
+            time.sleep(2)
+            hedef = (560 + 40 * i, 150)
+            self.fare(*hedef)
+            self.komut(6)
+            time.sleep(1.4)
+            self.resim(f"8-{ad}-yolda")
+
+            def ulasti():
+                p = self.karakter()
+                if not p:
+                    return False
+                x, y = self.govde(p)
+                return abs(x - hedef[0]) < 110 and abs(y - hedef[1]) < 110
+
+            denetle(f"{self.ad}: {ad} yukarıdaki imlece ulaştı", bool(bekle(ulasti, 14)))
+            self.resim(f"8-{ad}-yakaladi")
+            self.fare(1200, 780)
+            indi = bekle(lambda: (p := self.karakter()) and self.govde(p)[1] > 300, 10)
+            denetle(f"{self.ad}: {ad} yere indi", bool(indi))
+
+        self.komut(24)
+        kucuk = lambda: sum(p[3] <= 80 and p[4] <= 80 for p in self.pencereler()) >= 2
+        denetle(f"{self.ad}: Skirk topu ikiye kesti", bool(bekle(kucuk, 20)))
+        self.resim("9-kesik-top")
+        self.komut(9)
+        time.sleep(5)
+        self.resim("9-uyku")
+        self.komut(9)
+        time.sleep(1)
+
     def calistir(self):
         hata = open(KLASOR / f"{self.ad}-hata.txt", "w")
         p = subprocess.Popen([PROGRAM], env=self.env, stderr=hata)
@@ -149,8 +184,14 @@ class Deneme:
         self.komut(103)
         time.sleep(1)
         self.resim("3-selam")
+        if self.ad == "saydam":
+            self.yetenekler()
         self.komut(102)
         time.sleep(0.5)
+        # Sohbet aracı seçimi kaydedilir; bu makinede Codex olmadığı menüde yazar.
+        self.komut(41)
+        ayar = Path(self.env["XDG_DATA_HOME"], "chibit/ayarlar.json")
+        denetle(f"{self.ad}: sohbet aracı kaydedildi", bool(bekle(lambda: ayar.is_file() and '"codex"' in ayar.read_text(), 3)))
 
         # Sürükle ve bırak: yukarı taşınır, bırakınca altındaki pencerenin üstüne iner.
         k = self.karakter()

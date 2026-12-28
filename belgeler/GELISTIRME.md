@@ -51,6 +51,7 @@ Deneme kipi: `KARAKTER_DENEME=<dosya>` ile açılırsa simgeleri hep görünür 
 - 13-14. satırlar tırmanma: `"climb": true`.
 - 15-17. satırlar 24 karelik dans: `"dance": true`.
 - Zıplama karesi yoksa `"jump": "run"` yürüme karelerini kullanır.
+- `"cut": true` olan karakter top oyununda topu keser.
 - `"greeting"` isteğe bağlıdır: menüden seçilince söylediği söz, en çok 120 harf.
 - `"show"` ve `"showing"` isteğe bağlıdır: 10-11. satırlardaki gösterinin menüdeki düğme adı (en çok 14 harf) ve sürerken yazan durum.
 - `"trail"` isteğe bağlıdır: `"rise": "glide"` olan karakterin uçuş izi, iki renk: `["#rrggbb", "#rrggbb"]`.
@@ -81,10 +82,11 @@ Huy, temposunu da belirler: `curious` sakin gezer, `cheerful` koşar ve seker, `
 `messages_per_hour`: 0-6 arası, 0 ise kendiliğinden konuşmaz.
 
 ## Sohbet
-Menüdeki satıra yaz, Enter'a bas. Bilgisayardaki Claude Code (Haiku) araçsız ve boş bir klasörde çalışır; Claude kotandan harcar.
-- Yalnız yazdıkların, son 8 konuşma, saat ve karakterin o an ne yaptığı gönderilir. Ekranını ve dosyalarını göremez. Konuşma diske kaydedilmez, program kapanınca silinir.
+Menüdeki satıra yaz, Enter'a bas. "Sohbet" satırında seçilen araç (Claude Code, Codex veya Antigravity) boş bir klasörde, araçları kapalı çalışır ve kendi kotandan harcar. Komutları `src/chat/agent.rs` içindedir; giriş bilgisi programdan geçmez.
+- Yalnız yazdıkların, son 8 konuşma, saat ve karakterin o an ne yaptığı gönderilir. Ekranını ve dosyalarını göremez. Program konuşmayı diske yazmaz; kapanınca veya araç değişince silinir.
 - "Top oynayalım", "yanıma gel", "uyu" gibi isteklerde hareketi de yapar. Yapabilecekleri `src/chat.rs` içindeki sekiz hareketle sınırlıdır.
-- Claude uygulaması kurulu ve oturum açık olmalı; değilse menüde söyler.
+- Araç kurulu ve oturum açık olmalı; değilse menüde söyler. Windows'ta aynı düğmeye yeniden basınca aracın kendi giriş penceresi açılır.
+- Gerçek araçla deneme: `CHIBIT_SOR=codex` ile `cargo test --lib chat::tests::sor -- --ignored --nocapture`. Antigravity bununla henüz denenmedi.
 
 ## Simgeler ve klasörler
 Menüden: bir klasöre sok / çıkar, bir simge taşıt, simgeleri eski yerine koy, simgelere dokunabilsin (izin).
@@ -96,6 +98,12 @@ Menüden: bir klasöre sok / çıkar, bir simge taşıt, simgeleri eski yerine k
 
 ## Simgelerin üstünde durma
 Üstünde boyu kadar yer olmayan simgeyi (en üst sıra) hedef seçmez; o sıradaki klasöre altından girer. Zemin bir an örtülürse 0,25 saniye bekler, hemen düşmez. Uzaktaki simgeye atlamaz, önce aşağı iner.
+
+## İmleci havada yakalama
+"Kovalamaca" veya "Yanıma gel" sırasında imleç koşarak yetişilemeyecek kadar yüksekteyse karakter `"rise"` değerindeki yoluyla peşinden çıkar, yakalayınca bir an durur, sonra altındaki ilk sağlam yere iner. Aynı yerde duran imleç oyunda bir kez sayılır. Kod: `src/brain/hunt.rs`.
+
+## Sarsılan klasör
+Karakter açık bir klasör penceresinin içindeyken pencere hızla sürüklenirse savrulur; iki kez çarparsa durunca başı döner. Yavaş taşımada ayakta kalır. Yalnız Windows'ta.
 
 ## Yükseğe çıkma
 `pet.json` içindeki `"rise"` belirler: `"rope"` (ip, olağanı), `"glide"` (uçma), `"steps"` (su basamakları), `"cloud"` (bulut).

@@ -196,6 +196,11 @@ impl Motion {
                 look.hang = p.tilt;
                 squash = -(self.vx.abs().max(vy.abs()) / 2600.0).min(1.0) * 0.13 - 0.03;
             }
+            Act::Tumble(v) => {
+                // Gövde geride kalır; çarpınca ezilme dışarıdan verilir.
+                lean = (-v / 1100.0).clamp(-1.0, 1.0) * 0.42;
+                squash = -(v.abs() / 2400.0).min(1.0) * 0.06;
+            }
             Act::Throw(k) => {
                 lean = p.dir * if k < 0.35 { -0.06 } else { 0.05 };
                 squash = if k < 0.35 { 0.07 } else { -0.03 };
