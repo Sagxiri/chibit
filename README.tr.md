@@ -30,7 +30,7 @@ Chibit masaüstüne küçük bir piksel karakter koyar. Görev çubuğunda yür�
 <img src="belgeler/gorsel/chiori.gif" alt="Chiori bebeğini çağırıyor ve kılıcını savuruyor" width="164" align="left">
 
 ### Chiori
-Sakin, meraklı, sivri dilli terzi. Bebeğini çağırır, kombin önerir, iple tırmanır.
+Sakin, meraklı, sivri dilli terzi. Bebeğini çağırır, kombin önerir, altın iziyle yükseğe atılır.
 
 Windows'ta kendi başına da keşfe çıkar: masaüstündeki klasörlere girer, simgeleri taşır.
 
@@ -73,7 +73,7 @@ Soğuk, az konuşur. Çift kılıçla çalışır, topa vurmaz, ikiye keser, 25 
 | Fareyi üzerinde gezdir | Okşar |
 | Tepsi simgesi | Sol tık gösterir veya gizler, sağ tık menüyü açar |
 
-Top, kovalamaca ve saklambaç var. Hızlı fareye, yeni pencereye ve aradan sonra dönüşüne tepki verir. Fareyi yukarıda tutarsan peşinden kendi yoluyla gelir: iple, bulutla, su basamaklarından sekerek veya uçarak.
+Top, kovalamaca ve saklambaç var. Hızlı fareye, yeni pencereye ve aradan sonra dönüşüne tepki verir. Fareyi yukarıda tutarsan peşinden kendi yoluyla gelir: bulutla, su basamaklarından sekerek veya uçarak.
 
 Windows'ta müzik çalınca dans da eder. Açık bir klasörün içindeyken pencereyi sağa sola sallarsan duvarlara çarpar, sonunda başı döner.
 
@@ -88,13 +88,13 @@ Windows'ta müzik çalınca dans da eder. Açık bir klasörün içindeyken penc
 - Dosyalarını açmaz, taşımaz, silmez. Windows'ta yalnız masaüstü simgelerinin yerini değiştirebilir; menüden kapatılır.
 - Ses kaydetmez. Windows'ta yalnız hoparlörün ses düzeyini okur.
 - Sohbete yazmadıkça internete bağlanmaz.
-- **Sohbet isteğe bağlıdır.** Bilgisayarındaki Claude Code, Codex veya Antigravity ile konuşur ve kendi kotandan harcar. Yazdığın, son 8 konuşma, saat ve karakterin o an ne yaptığı gönderilir. Ekranına ve dosyalarına erişemez.
+- **Sohbet isteğe bağlıdır.** Bilgisayarındaki Claude Code, Codex veya Antigravity ile konuşur ve kendi kotandan harcar. Yazdığın, son 8 konuşma, tarih, saat ve karakterin o an ne yaptığı gönderilir. Ekranına ve dosyalarına erişemez.
 - **Şifren Chibit'ten geçmez.** Girişi aracın kendi penceresinde yaparsın. Araç değiştirince konuşma silinir. Chibit konuşmayı kaydetmez; Antigravity kendi geçmişinde tutabilir.
 
 <details>
 <summary><b>Sohbeti bağlama</b></summary>
 
-Menüde **Sohbet** satırından birini seç; hazır olup olmadığını söyler. Oturum açık değilse Windows'ta aynı düğmeye bir daha bas, aracın kendi giriş penceresi açılır. Linux'ta aşağıdaki komutu çalıştır.
+Menüde yazı satırının sonundaki oka basıp birini seç; hazır olup olmadığını söyler. Oturum açık değilse Windows'ta aynısını bir daha seç, aracın kendi giriş penceresi açılır. Linux'ta aşağıdaki komutu çalıştır.
 
 | | Gereken | Giriş komutu |
 |---|---|---|
@@ -129,7 +129,7 @@ tar xzf Chibit-linux-x86_64.tar.gz
 
 **Güncelleme.** Eski programı **Tamamen kapat** ile kapat, sonra dosyayı yenisiyle değiştir. Ayarların kalır.
 
-**Kaldırma.** "Açılışta tepside beklesin" açıksa önce onu kapat. Menüden **Tamamen kapat** de, sonra programı ve ayar klasörünü sil: Windows'ta `%LOCALAPPDATA%\Chibit`, Linux'ta `~/.local/share/chibit`.
+**Kaldırma.** "Windows ile başlat" (Linux'ta "Bilgisayarla başlat") açıksa önce onu kapat. Menüden **Tamamen kapat** de, sonra programı ve ayar klasörünü sil: Windows'ta `%LOCALAPPDATA%\Chibit`, Linux'ta `~/.local/share/chibit`.
 
 ## Katkı
 

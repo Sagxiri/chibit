@@ -4,6 +4,10 @@
   "spritesheetPath": "spritesheet.png",
   "license": "unspecified",
   "personality": "curious",
-  "rise": "rope",
+  "rise": "glide",
+  "trail": [
+    "#ffc842",
+    "#d25901"
+  ],
   "climb": true
 }

@@ -64,6 +64,8 @@ pub fn idle_seconds() -> u32; // GetLastInputInfo
 pub struct Messenger;
 impl Messenger {
     pub fn new(seed: u64) -> Self;
+    /// Konuşan karakter; sözleri voices::pool ile replikler.json ve huyundan gelir.
+    pub fn meet(&mut self, id: &str, nature: Nature);
     /// Zamanı geldiyse mesaj; saatte messages_per_hour'u aşmaz, quiet iken None.
     pub fn poll(&mut self, elapsed_secs: f64, s: &Settings, f: &Facts) -> Option<String>;
     pub fn say_now(&mut self, s: &Settings, f: &Facts) -> String;

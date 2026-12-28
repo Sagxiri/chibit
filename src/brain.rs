@@ -2636,6 +2636,7 @@ impl Brain {
             State::Tumble { .. } if self.slip().abs() > 620.0 => leap(3, 4),
             State::Tumble { .. } => cycle(run_anim(-self.slip()), 15.0),
             State::Cut => (Anim::Dash, (2 + (self.t * 11.0) as usize).min(7)),
+            State::Idle if self.drowsy => (Anim::Idle, doze(self.t)),
             State::Idle => cycle(Anim::Idle, 4.0),
             State::Think => cycle(Anim::Think, 4.0),
             State::Play => cycle(Anim::Play, 7.0),
@@ -3006,6 +3007,18 @@ fn landing(
             x,
         )),
         _ => None,
+    }
+}
+
+/// Ayakta uyuklama: durur, gözleri kapanır, dalar, irkilip kendine gelir.
+fn doze(t: f32) -> usize {
+    match t % 7.0 {
+        t if t < 2.4 => 0,
+        t if t < 2.9 => 1,
+        t if t < 5.3 => 2 + ((t - 2.9) / 0.8) as usize % 2,
+        t if t < 5.6 => 4,
+        t if t < 6.2 => 5,
+        _ => 0,
     }
 }
 
@@ -3528,6 +3541,17 @@ mod tests {
         }
         let seated = (0..2000).filter(|_| b.tick(0.05, &w, &[], 1.0).anim == Anim::Sit).count();
         assert!(seated > 1700, "{seated}");
+    }
+
+    #[test]
+    fn dozing_on_foot_takes_its_time() {
+        let frames: Vec<usize> = (0..700).map(|i| doze(i as f32 * 0.01)).collect();
+        assert!(frames.iter().all(|f| *f < Anim::Idle.frames()));
+        let mut order = frames.clone();
+        order.dedup();
+        assert_eq!(order, [0, 1, 2, 3, 2, 4, 5, 0]);
+        let shut = frames.iter().filter(|f| matches!(f, 2 | 3)).count();
+        assert!((200..300).contains(&shut), "{shut}");
     }
 
     #[test]

@@ -68,9 +68,16 @@ Deneme kipi: `KARAKTER_DENEME=<dosya>` ile açılırsa simgeleri hep görünür 
 | `curious` | Chiori: sivri dilli, meraklı terzi | Kombin öner, Bebeğini çağır, Kovalamaca, Top oyna |
 | `stern` | Skirk ve Saber: disiplinli, az konuşur | Odak (25 dk), Antrenman, Öğüt iste, Refleks topu |
 
-Replikler `src/voices.rs` dosyasında; bu program için yazıldı, oyundan alınmadı. Değer yoksa ortak düğmeler ve cümleler kullanılır. Çay ve odak sırasında kendiliğinden konuşmaz, süre dolunca haber verir.
+Replikler bu program için yazıldı, oyundan alınmadı. Karakterin kendi sözleri `src/replikler.json` içinde, huyların ortak sözleri `src/voices.rs` içinde. Değer yoksa ortak düğmeler ve cümleler kullanılır. Çay ve odak sırasında kendiliğinden konuşmaz, süre dolunca haber verir.
 
 Huy, temposunu da belirler: `curious` sakin gezer, `cheerful` koşar ve seker, `drowsy` ağır yürür ve gündüz kestirir, `stern` ölçülü ve az yaylanarak hareket eder. Değerler `src/types.rs` içindeki `Nature::temper`, seçim ağırlıkları `src/brain.rs` içindeki `decide`.
+
+## Replikler
+`src/replikler.json`: her karakterin klasör adı altında `events` (söylendiği an ve sözleri), `sequence` (arka arkaya üç söz) ve `style` (sohbetteki üslubu) bulunur. `"shared": false` ise huyunun ortak sözleri karışmaz (Saber ve Skirk aynı huyda).
+
+- Anlar: `Greeting`, `Rest`, `Chat`, `Tell`, `Farewell`, `Morning`, `Noon`, `Afternoon`, `Evening`, `Night`, `Win` ve `src/types.rs` içindeki `Reaction` adları. Bilinmeyen ad testte hata verir.
+- `{saat}` saat dilimi sözlerinde, `{n}` `GameOver`, `BallOver` ve `Seen` içinde, `{ad}` simge sözlerinde kullanılır.
+- Kendiliğinden konuşmaların yaklaşık üçte biri saatle ilgilidir. Aynı söz son 30 söz içinde yinelenmez.
 
 ## Ayarlar
 `ayarlar.json` programın yanındadır. Elle değiştirmeden önce programı kapat; açıkken yazılanlar okunmaz, üzerine yazılabilir.
@@ -82,10 +89,10 @@ Huy, temposunu da belirler: `curious` sakin gezer, `cheerful` koşar ve seker, `
 `messages_per_hour`: 0-6 arası, 0 ise kendiliğinden konuşmaz.
 
 ## Sohbet
-Menüdeki satıra yaz, Enter'a bas. "Sohbet" satırında seçilen araç (Claude Code, Codex veya Antigravity) boş bir klasörde, araçları kapalı çalışır ve kendi kotandan harcar. Komutları `src/chat/agent.rs` içindedir; giriş bilgisi programdan geçmez.
-- Yalnız yazdıkların, son 8 konuşma, saat ve karakterin o an ne yaptığı gönderilir. Ekranını ve dosyalarını göremez. Program konuşmayı diske yazmaz; kapanınca veya araç değişince silinir.
+Menüdeki satıra yaz, Enter'a bas. Satırın sonundaki okla seçilen araç (Claude Code, Codex veya Antigravity) boş bir klasörde, araçları kapalı çalışır ve kendi kotandan harcar. Komutları `src/chat/agent.rs` içindedir; giriş bilgisi programdan geçmez.
+- Yalnız yazdıkların, son 8 konuşma, tarih, saat ve karakterin o an ne yaptığı gönderilir. Ekranını ve dosyalarını göremez. Program konuşmayı diske yazmaz; kapanınca veya araç değişince silinir.
 - "Top oynayalım", "yanıma gel", "uyu" gibi isteklerde hareketi de yapar. Yapabilecekleri `src/chat.rs` içindeki sekiz hareketle sınırlıdır.
-- Araç kurulu ve oturum açık olmalı; değilse menüde söyler. Windows'ta aynı düğmeye yeniden basınca aracın kendi giriş penceresi açılır.
+- Araç kurulu ve oturum açık olmalı; değilse menüde söyler. Windows'ta aynı araç yeniden seçilince aracın kendi giriş penceresi açılır.
 - Gerçek araçla deneme: `CHIBIT_SOR=codex` ile `cargo test --lib chat::tests::sor -- --ignored --nocapture`. Antigravity bununla henüz denenmedi.
 
 ## Simgeler ve klasörler
@@ -113,7 +120,7 @@ Hızla geçen fareden ürker, yanında duran fareye selam verir; yeni pencereyi,
 Simgeler sessiz modda da çıkar, cümleler çıkmaz (menüden başlatılan oyunun sonucu hariç). Pencerelerin yalnız konumu okunur, başlığı veya içeriği okunmaz.
 
 ## Tepsi ve Başlat menüsü
-Saatin yanındaki simgeye sol tık karakteri açıp kapatır (çift tık tek sayılır), sağ tık menüyü açar. Karakter kapalıyken simge soluktur ve program tepside bekler. Kapalı bir klasörün içindeyken sol tık onu dışarı çıkarır. "Açılışta tepside beklesin" açıksa Windows ile `--tepsi` seçeneğiyle, gizli başlar. Program ikinci kez açılırsa çalışan kopya kendini gösterir. `araclar/kisayol.ps1` Başlat menüsüne kısayol koyar. "Tamamen kapat" tepsideki simgeyi de kaldırır.
+Saatin yanındaki simgeye sol tık karakteri açıp kapatır (çift tık tek sayılır), sağ tık menüyü açar. Karakter kapalıyken simge soluktur ve program tepside bekler. Kapalı bir klasörün içindeyken sol tık onu dışarı çıkarır. "Windows ile başlat" açıksa bilgisayarla birlikte açılır. `--tepsi` seçeneğiyle açılan kopya gizli başlar. "Tepsiye sabitle" Windows 11'in `NotifyIconSettings` kaydındaki `IsPromoted` değerini değiştirir; kayıt yoksa satır çıkmaz. Program ikinci kez açılırsa çalışan kopya kendini gösterir. `araclar/kisayol.ps1` Başlat menüsüne kısayol koyar. "Tamamen kapat" tepsideki simgeyi de kaldırır.
 
 ## Başarım
 Monitör bilgisi 1,5 saniye bellekte tutulur, simge resimleri yalnız gerekince okunur. Gizliyken ve tam ekranda çizim durur.

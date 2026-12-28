@@ -33,7 +33,7 @@ Chibit puts a small pixel character on your desktop. It walks along the taskbar,
 <img src="belgeler/gorsel/chiori.gif" alt="Chiori calls her doll and swings her blade" width="164" align="left">
 
 ### Chiori
-Calm, curious, sharp-tongued tailor. Calls her doll, suggests outfits, climbs by rope.
+Calm, curious, sharp-tongued tailor. Calls her doll, suggests outfits, dashes upward on a golden trail.
 
 On Windows she also explores on her own: she walks into desktop folders and carries icons around.
 
@@ -76,7 +76,7 @@ Cold and brief. Trains with two blades, slices the ball instead of kicking it, r
 | Move the mouse over it | Pets it |
 | Tray icon | Left-click shows or hides it, right-click opens the menu |
 
-There is ball, tag and hide-and-seek, plus reactions to a fast mouse, a new window or your return after a break. Hold the mouse up high and they come after it in their own way: by rope, on a cloud, over steps of water or in flight.
+There is ball, tag and hide-and-seek, plus reactions to a fast mouse, a new window or your return after a break. Hold the mouse up high and they come after it in their own way: on a cloud, over steps of water or in flight.
 
 On Windows they also dance when music plays. If one is inside an open folder, shake the folder window and it bounces off the walls until it gets dizzy.
 
@@ -91,13 +91,13 @@ On Windows they also dance when music plays. If one is inside an open folder, sh
 - It does not open, move or delete your files. On Windows it can change where desktop icons sit; you can turn that off in the menu.
 - It does not record sound. On Windows it only reads the output volume level.
 - It makes no network connection unless you write in the chat.
-- **Chat is optional.** It talks through a tool you already have, Claude Code, Codex or Antigravity, and uses your own quota. It sends what you type, the last 8 exchanges, the time of day and what the character is doing. It has no access to your screen or files.
+- **Chat is optional.** It talks through a tool you already have, Claude Code, Codex or Antigravity, and uses your own quota. It sends what you type, the last 8 exchanges, the date and time, and what the character is doing. It has no access to your screen or files.
 - **Your password never passes through Chibit.** You sign in inside the tool itself. Switching tools clears the conversation. Chibit does not save the chat; Antigravity may keep its own history.
 
 <details>
 <summary><b>Connecting the chat</b></summary>
 
-Open the menu and pick one next to **Sohbet**. Chibit tells you whether it is ready. If you are not signed in, press the same button again on Windows to open the tool's own sign-in window; on Linux run the command below.
+Open the menu, press the small arrow at the end of the text box and pick one. Chibit tells you whether it is ready. If you are not signed in, pick the same one again on Windows to open the tool's own sign-in window; on Linux run the command below.
 
 | | You need | Sign-in command |
 |---|---|---|
@@ -132,7 +132,7 @@ tar xzf Chibit-linux-x86_64.tar.gz
 
 **Updating.** Choose **Tamamen kapat** (Quit) in the old version, then replace the file. Your settings stay.
 
-**Uninstall.** If **Açılışta tepside beklesin** (Start in tray) is on, turn it off. Choose **Tamamen kapat**, then delete the program and its settings folder: `%LOCALAPPDATA%\Chibit` on Windows, `~/.local/share/chibit` on Linux.
+**Uninstall.** If **Windows ile başlat** (Start with Windows; **Bilgisayarla başlat** on Linux) is on, turn it off. Choose **Tamamen kapat**, then delete the program and its settings folder: `%LOCALAPPDATA%\Chibit` on Windows, `~/.local/share/chibit` on Linux.
 
 ## Contributing
 
