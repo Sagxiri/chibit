@@ -1,1359 +1,1142 @@
-"""Skirk kare sayfasını Chiori tasarım diliyle yükseltir ve 14 satırlık spritesheet.png üretir.
+"""Skirk (v3 model) 14 satırlık kare sayfası üreticisi.
 
-Satır sırası src/types.rs içindeki Anim ile aynıdır (1536x2912, 8 sütun, 14 satır, hücre 192x208, ZOOM=6):
-  0  Idle       (6)  - Soğuk, vakur bekleyiş, hafif saç/pelerin salınımı, sakin göz kırpma
-  1  RunRight   (8)  - Ölçülü 3/4 sağa yürüyüş, net koyu çivit siluet
-  2  RunLeft    (8)  - Ölçülü 3/4 sola yürüyüş
-  3  Wave       (4)  - Soğuk baş selamı, tek eldivenli el kalkışı, buz-mavi parıltı
+Satır sırası src/types.rs içindeki Anim ile aynıdır (1536x2912, 8 sütun, 14 satır,
+hücre 192x208, ayak hizası y=203, mantıksal 32x32 tuval, ZOOM=6):
+  0  Idle       (6)  - Soğuk, vakur bekleyiş; sakin nefes, gümüş saç salınımı, ağır göz kırpma
+  1  RunRight   (8)  - Ölçülü 3/4 sağa yürüyüş, uçuşan gümüş saç ve hiçlik etekleri
+  2  RunLeft    (8)  - Ölçülü 3/4 sola yürüyüş (ayna)
+  3  Wave       (4)  - Soğuk baş selamı, tek el kalkışı ve küçük camgöbeği kristal parıltısı
   4  Jump       (5)  - Zahmetsiz Hiçlik dikey süzülüş sıçraması
-  5  Sit        (8)  - y=31 zeminine oturan Hiçlik Kristali üstünde dinlenme (3-7 gözler kapalı)
-  6  Talk       (6)  - Sakin, kısa el hareketleriyle konuşma
-  7  Play       (6)  - Çift Hiçlik Bıçağı (koyu çivit + elektrik camgöbeği) çevirme
-  8  Think      (6)  - Kollar kavuşuk / el çenede soğuk taktik düşünce, yan bakış
-  9  Doll      (16)  - 9-10. satırlar: Hiçlik Uzay Yarığı (yar 0-4, açık yarık 5-12, çıkış 13-15)
- 11  Dash       (8)  - Sağa bakan keskin bıçak hamlesi ve camgöbeği hilal kesişi
- 12  ClimbRight (8)  - El çizimi Hiçlik Uçuşu (sağa 3/4): kalkış 0-1, döngü 2-5, iniş 6-7
- 13  ClimbLeft  (8)  - El çizimi Hiçlik Uçuşu (sola 3/4 ayna)
+  5  Sit        (8)  - Havada uyuma: 0-2 yükselme, 3-7 havada oturarak gözleri kapalı uyku döngüsü
+  6  Talk       (6)  - Sakin, ölçülü el hareketleriyle kısa anlatım
+  7  Play       (6)  - Çift Hiçlik Bıçağı çevirme ve buz-mavi kesiş parıltısı
+  8  Think      (6)  - Çenede el, yan bakış, soğuk taktik düşünce
+  9  Doll      (16)  - 9-10. satırlar: Hiçlik Yarığı (0-4 yarığı açıp içine dalma, 5-12 yarık döngüsü, 13-15 kılıçla çıkış)
+ 11  Dash       (8)  - Sağa keskin Hiçlik Kılıcı hamlesi ve camgöbeği hilal kesişi
+ 12  ClimbRight (8)  - Hiçlik süzülüş/uçuşu (sağa 3/4): kalkış 0-1, süzülüş 2-5, iniş 6-7
+ 13  ClimbLeft  (8)  - Hiçlik süzülüş/uçuşu (sola 3/4 ayna)
 
 Kullanım:
-  python -I araclar/skirk_sayfa.py [Kareler_klasörü] [karakter/skirk]
+  python araclar/skirk_sayfa.py [--preview <klasör>]
 """
 import json
-import math
 import sys
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
-DEFAULT_SRC = Path("Kareler")
-DEFAULT_OUT = Path(__file__).resolve().parent.parent / "karakter" / "skirk"
-
-SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_SRC
-OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_OUT
+ROOT = Path(__file__).resolve().parent.parent
+OUT_DIR = ROOT / "karakter" / "skirk"
 
 W, H, FOOT, ZOOM = 192, 208, 203, 6
-S = 32  # Mantıksal tuval 32x32, y=31 zemin
+S = 32
+TOP_OFF = FOOT - S * ZOOM  # 11
+COLS, ROWS = 8, 14
 
 
-def hx(s):
-    s = s.lstrip("#")
-    return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16), 255)
+def hx(code):
+    code = code.lstrip("#")
+    return (int(code[0:2], 16), int(code[2:4], 16), int(code[4:6], 16), 255)
 
 
-# Harmonious 21-color Chiori-grade Skirk palette
-P = {
-    "W": "#fffaff",   # saf gümüş parlaklık
-    "S1": "#ececff",  # gümüş saç/pelerin ana ton
-    "S2": "#c9cef4",  # soğuk gümüş ara ton
-    "S3": "#9b9fda",  # lavanta-gümüş gölge
-    "S4": "#757ac0",  # derin gümüş gölge
-    "OH": "#5c62a6",  # üst/aydınlık kontur (periwinkle-indigo)
-    "OM": "#3c3f7a",  # ana dış hat / derin çivit-mor gölge
-    "OD": "#252041",  # en koyu hiçlik alt gölgesi / çizme / alt kenar
-    "VD": "#120d26",  # yarık içi derin uzay boşluğu
-    "NV": "#2b2b61",  # koyu lacivert bodysuit
-    "NM": "#4a4f98",  # lacivert ara ton
-    "RB": "#4353cb",  # kraliyet Hiçlik mavisi
-    "PB": "#708df7",  # parlak mavi vurgu
-    "VL": "#ad9dfb",  # açık mor aura
-    "VP": "#7252db",  # derin elektrik mor
-    "CY": "#41d3ff",  # elektrik camgöbeği
-    "CI": "#b0f6ff",  # buz-camgöbeği çekirdek parlaklık
-    "SK": "#ffdfca",  # ten
-    "SS": "#f2b49e",  # ten gölgesi
-    "BL": "#ffacb9",  # yumuşak yanak allığı
-    "EY": "#390f2d",  # koyu mürdüm 1x2 göz / kapalı göz çizgisi
-    "GD": "#ffe097",  # altın toka parlak
-    "GS": "#c78d58",  # altın toka gölge
-}
-PC = {k: hx(v) for k, v in P.items()}
-HAIR_LIGHT = {PC["W"][:3], PC["S1"][:3], PC["S2"][:3], PC["S3"][:3]}
-SKIN_SET = {PC["SK"][:3], PC["SS"][:3], PC["BL"][:3]}
-ACCENT_PROTECT = {
-    PC["EY"][:3], PC["BL"][:3], PC["SK"][:3], PC["SS"][:3],
-    PC["CY"][:3], PC["CI"][:3], PC["GD"][:3], PC["GS"][:3],
-    PC["RB"][:3], PC["PB"][:3], PC["VP"][:3], PC["VL"][:3],
-    PC["NV"][:3], PC["OD"][:3], PC["VD"][:3],
+# Onaylı Skirk v3 renk paleti
+PAL = {
+    ".": (0, 0, 0, 0),
+    "0": hx("#b0f6ff"),  # buz-camgöbeği çekirdek parlaklık
+    "1": hx("#5c62a6"),  # tepe saç konturu (yumuşak çivit)
+    "2": hx("#41d3ff"),  # parlak elektrik camgöbeği (toka, yarık, kristal)
+    "3": hx("#fffaff"),  # en parlak gümüş-beyaz
+    "4": hx("#ececff"),  # ana gümüş-inci saç ve beyaz pelerin
+    "5": hx("#4353cb"),  # kobalt hiçlik mavisi
+    "6": hx("#c9cef4"),  # açık lavanta-gümüş gölge
+    "7": hx("#2b2b61"),  # koyu abyss lacivert
+    "8": hx("#708df7"),  # parlak kristal mavi
+    "9": hx("#252041"),  # en koyu gece-mor / çizme / gölge
+    "A": hx("#3c3f7a"),  # dış saç konturu
+    "B": hx("#4a4f98"),  # orta koyu çivit
+    "C": hx("#9b9fda"),  # orta lavanta gölge
+    "D": hx("#757ac0"),  # koyu lavanta saç kenarı
+    "I": hx("#ffe097"),  # altın detay
+    "J": hx("#c78d58"),  # koyu altın gölge
+    "K": hx("#ad9dfb"),  # parlak kozmik lila
+    "L": hx("#7252db"),  # kozmik menekşe
+    "V": hx("#120d26"),  # yarık içi derin uzay boşluğu
+    # Onaylı Skirk v3 porselen ten ve asil yakut-kırmızı gözler
+    "E": hx("#fde7da"),  # canlı soluk porselen ten
+    "s": hx("#eccabc"),  # yumuşak doğal çene gölgesi
+    "F": hx("#300c1e"),  # keskin koyu vişne üst kirpik / kapalı göz çizgisi
+    "R": hx("#e22854"),  # asil yakut-kırmızı iris
 }
 
-
-def blank():
-    return Image.new("RGBA", (S, S), (0, 0, 0, 0))
-
-
-def put(im, x, y, col):
-    if 0 <= x < S and 0 <= y < S:
-        if isinstance(col, str):
-            col = PC[col] if col in PC else hx(col)
-        im.putpixel((x, y), col)
-
-
-def get_rgb(im, x, y):
-    if 0 <= x < S and 0 <= y < S:
-        p = im.getpixel((x, y))
-        return p[:3] if p[3] > 0 else None
-    return None
-
-
-def stamp(im, x0, y0, rows, cmap):
-    for dy, row in enumerate(rows):
-        for dx, ch in enumerate(row):
-            if ch != "." and ch != " ":
-                put(im, x0 + dx, y0 + dy, cmap[ch])
-
-
-def shift_im(im, dx, dy):
-    out = blank()
-    out.paste(im, (dx, dy))
-    return out
-
-
-def line(im, x0, y0, x1, y1, col):
-    steps = max(abs(x1 - x0), abs(y1 - y0), 1)
-    for i in range(steps + 1):
-        t = i / steps
-        put(im, round(x0 + (x1 - x0) * t), round(y0 + (y1 - y0) * t), col)
+# Onaylı Skirk v3 temel duruş karesi (Idle[0]) — merkez x=15.5, ayak y=31
+IDLE0_GRID = [
+    "................................",  # 00
+    ".........................0......",  # 01
+    "............1111111.....22......",  # 02
+    "..........11333334411..025......",  # 03
+    ".........1333334466447.18.......",  # 04
+    "........13333464444467927.......",  # 05
+    "........A33446444464669B02......",  # 06
+    "........A44464446664C6458.......",  # 07
+    "........A44644466466466B........",  # 08
+    "........A464446CEEE6CA..........",  # 09
+    "........A64CEFEEEEFEC4A.........",  # 10
+    ".......A464CEREEEEREC64A........",  # 11
+    ".......A6464sEEEEEEsC46A........",  # 12
+    "........A464CsEEEEsC644A........",  # 13
+    ".........ACCDD7997BDDCCA........",  # 14
+    ".........A6CD43IJ34DDCCA........",  # 15
+    ".........A64443773444C6A........",  # 16
+    "........A464443443344464A.......",  # 17
+    "........A464443JJ3344464A.......",  # 18
+    "........A6KKK63II36KKKC6A.......",  # 19
+    ".......A6CB5K465864DB5KC6A......",  # 20
+    ".......A6BB6436IJ344CBBC6A......",  # 21
+    ".......A67763365844367776A......",  # 22
+    "......A6996446525564419916A.....",  # 23
+    "......A1A.A69525885194A.A1A.....",  # 24
+    "......91A.9A.K2K.8KK.9A.A9A.....",  # 25
+    ".......AA..9LLL...LLL.99..AA....",  # 26
+    ".......A9...BBB...BBB.....9A....",  # 27
+    ".......9....779...779......9....",  # 28
+    "............A7....A7............",  # 29
+    "............A8....A8............",  # 30
+    "...........979....979...........",  # 31
+]
 
 
-def rect(im, x0, y0, x1, y1, col):
-    for y in range(y0, y1 + 1):
-        for x in range(x0, x1 + 1):
-            put(im, x, y, col)
+class Canvas:
+    """32x32 mantıksal piksel tuvali."""
 
-
-def ellipse_ring(im, cx, cy, rx, ry, col, fill=None, phase=0.0, gaps=0.0):
-    for y in range(max(0, int(cy - ry - 1)), min(S, int(cy + ry + 2))):
-        for x in range(max(0, int(cx - rx - 1)), min(S, int(cx + rx + 2))):
-            nx = (x - cx) / max(rx, 0.1)
-            ny = (y - cy) / max(ry, 0.1)
-            d = nx * nx + ny * ny
-            if fill is not None and d < 0.72:
-                put(im, x, y, fill)
-            elif 0.68 <= d <= 1.32:
-                if gaps > 0:
-                    ang = math.atan2(ny, nx) + phase
-                    if math.sin(ang * 3.0) < -gaps:
-                        continue
-                put(im, x, y, col)
-
-
-def sparkle(im, cx, cy, core="CI", edge="CY", size=1):
-    put(im, cx, cy, core)
-    if size >= 1:
-        for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
-            put(im, cx + dx, cy + dy, edge)
-    if size >= 2:
-        for dx, dy in [(-2, 0), (2, 0), (0, -2), (0, 2)]:
-            put(im, cx + dx, cy + dy, edge)
-
-
-def calm_eyes(im):
-    """Codex pembe göz alt pikselini koyu mürdüm (#390f2d) yapar ve düz çizgi gözü temizler."""
-    p = im.load()
-    dark = PC["EY"][:3]
-    pink = (0xE5, 0x47, 0x6E)
-    at = lambda x, y: p[x, y][:3] if 0 <= x < im.width and 0 <= y < im.height and p[x, y][3] else None
-    spots = [(x, y) for y in range(im.height) for x in range(im.width) if at(x, y) == dark]
-    for x, y in spots:
-        if at(x, y + 1) == pink:
-            p[x, y + 1] = PC["EY"]
-        elif at(x - 1, y + 1) == at(x + 1, y + 1) == dark != at(x, y + 1):
-            p[x, y], p[x, y + 1] = p[x, y + 1], p[x, y]
-    return im
-
-
-def remove_stray_pixels(im):
-    """Gövdeye bağlı olmayan tekil kopuk gürültü piksellerini temizler (büyük efektleri korur)."""
-    p = im.load()
-    seen = set()
-    parts = []
-    for y in range(S):
-        for x in range(S):
-            if (x, y) in seen or p[x, y][3] == 0:
-                continue
-            stack, comp = [(x, y)], []
-            seen.add((x, y))
-            while stack:
-                cx, cy = stack.pop()
-                comp.append((cx, cy))
-                for dx in (-1, 0, 1):
-                    for dy in (-1, 0, 1):
-                        nx, ny = cx + dx, cy + dy
-                        if 0 <= nx < S and 0 <= ny < S and (nx, ny) not in seen and p[nx, ny][3] > 0:
-                            seen.add((nx, ny))
-                            stack.append((nx, ny))
-            parts.append(comp)
-    if not parts:
-        return im
-    largest = max(len(c) for c in parts)
-    for comp in parts:
-        if len(comp) == 1 and largest > 40:
-            cx, cy = comp[0]
-            col = p[cx, cy][:3]
-            # Sadece soluk saç/pelerin kopuk tozlarını sil; bilinçli camgöbeği/altın parıltıyı koru
-            if col in HAIR_LIGHT or col == PC["S4"][:3]:
-                p[cx, cy] = (0, 0, 0, 0)
-    return im
-
-
-def enhance_contrast(im, protect_cyan=True):
-    """Gümüş saç, pelerin ve kollara soğuk çivit/mor kontur ve alt gölge verir (açık/koyu zeminde net)."""
-    src = im.copy()
-    sp = src.load()
-    out = im.copy()
-    op = out.load()
-
-    def alpha(x, y):
-        if 0 <= x < S and 0 <= y < S:
-            return sp[x, y][3]
-        return 0
-
-    def rgb(x, y):
-        if 0 <= x < S and 0 <= y < S and sp[x, y][3] > 0:
-            return sp[x, y][:3]
-        return None
-
-    for y in range(S):
-        for x in range(S):
-            r, g, b, a = sp[x, y]
-            if a == 0:
-                continue
-            c = (r, g, b)
-            if protect_cyan and c in (PC["CY"][:3], PC["CI"][:3]):
-                continue
-            if c in SKIN_SET or c == PC["EY"][:3] or c in (PC["GD"][:3], PC["GS"][:3]):
-                continue
-
-            empty_u = alpha(x, y - 1) == 0
-            empty_d = alpha(x, y + 1) == 0
-            empty_l = alpha(x - 1, y) == 0
-            empty_r = alpha(x + 1, y) == 0
-            is_edge = empty_u or empty_d or empty_l or empty_r
-
-            # Ten üstündeki/yanındaki açık gümüş saç uçlarına yumuşak derinlik
-            near_skin = any(rgb(x + dx, y + dy) in SKIN_SET for dx, dy in [(-1, 0), (1, 0), (0, 1)])
-
-            if c in HAIR_LIGHT:
-                if is_edge:
-                    # İnce alt pelerin/saç uçları ve alt kenarlar -> en net koyu çivit/mor kontur
-                    if empty_d and y >= 17:
-                        op[x, y] = PC["OD"] if c in (PC["S3"][:3], PC["S2"][:3]) else PC["OM"]
-                    elif empty_d:
-                        op[x, y] = PC["OM"]
-                    elif empty_u and y <= 4 and not (empty_l or empty_r):
-                        op[x, y] = PC["OH"]
-                    elif empty_l or empty_r:
-                        # Üst taç kenarı periwinkle-indigo, yan/alt saç ve pelerin kenarı derin çivit
-                        op[x, y] = PC["OH"] if y <= 5 else PC["OM"]
-                    elif empty_u:
-                        op[x, y] = PC["OH"] if y <= 14 else PC["OM"]
-                else:
-                    # İç saç derinliği: koyu alt uç ve perçem gölgesi
-                    if near_skin and c in (PC["S1"][:3], PC["S2"][:3]):
-                        op[x, y] = PC["S3"] if c == PC["S1"][:3] else PC["S4"]
-                    elif near_skin and c == PC["W"][:3]:
-                        op[x, y] = PC["S2"]
-                    elif c == PC["S3"][:3] and y >= 22:
-                        op[x, y] = PC["OH"]
-                    elif c == PC["S2"][:3] and y >= 23 and alpha(x, y + 1) == 0:
-                        op[x, y] = PC["OM"]
-            elif c == PC["S4"][:3]:
-                if empty_d or (y >= 20 and (empty_l or empty_r)):
-                    op[x, y] = PC["OM"]
-                elif y >= 24 and empty_d:
-                    op[x, y] = PC["OD"]
-            elif c == PC["NM"][:3] and y >= 26 and empty_d:
-                op[x, y] = PC["OD"]
-
-    # Yüz/gözün keskinliği bozulmasın, çizmeler y=31'de koyu ve sağlam kalsın
-    return remove_stray_pixels(out)
-
-
-def close_eyes_on(im, eye_y=11, eye_xs=(12, 17)):
-    """Açık 1x2 gözleri (#390f2d) sakin kapalı düz kirpik çizgisine çevirir."""
-    out = im.copy()
-    p = out.load()
-    # Önce mevcut yüz bölgesindeki göz piksellerini bul
-    dark = PC["EY"][:3]
-    found = [(x, y) for y in range(7, 17) for x in range(8, 25) if p[x, y][3] > 0 and p[x, y][:3] == dark]
-    if found:
-        # Her x sütunu için göz çiftini bul ve alt pikseli koruyup üstü ten rengine çevir
-        by_x = {}
-        for x, y in found:
-            by_x.setdefault(x, []).append(y)
-        for x, ys in by_x.items():
-            ys.sort()
-            if len(ys) >= 2:
-                for y in ys[:-1]:
-                    p[x, y] = PC["SK"]
-                ly = ys[-1]
-                p[x, ly] = PC["EY"]
-                # Yatay kapalı çizgiyi içe doğru 1 piksel uzat (yüz ten rengindeyse)
-                nx = x + 1 if x < 15 else x - 1
-                if 0 <= nx < S and p[nx, ly][:3] in SKIN_SET:
-                    p[nx, ly] = PC["EY"]
-    else:
-        for ex in eye_xs:
-            put(out, ex, eye_y, "SK")
-            put(out, ex, eye_y + 1, "EY")
-            put(out, ex + 1, eye_y + 1, "EY")
-    return out
-
-
-def half_blink_on(im):
-    """Yarı kapalı soğuk göz (sadece üst piksel ten rengine çevrilir)."""
-    out = im.copy()
-    p = out.load()
-    dark = PC["EY"][:3]
-    found = [(x, y) for y in range(7, 17) for x in range(8, 25) if p[x, y][3] > 0 and p[x, y][:3] == dark]
-    by_x = {}
-    for x, y in found:
-        by_x.setdefault(x, []).append(y)
-    for x, ys in by_x.items():
-        if len(ys) >= 2:
-            p[x, min(ys)] = PC["SK"]
-    return out
-
-
-def shift_eyes(im, dx=0, dy=0):
-    """Bakış yönünü 1 piksel kaydırır (Think yan bakış için)."""
-    out = im.copy()
-    p = out.load()
-    dark = PC["EY"][:3]
-    found = [(x, y) for y in range(8, 16) for x in range(9, 24) if p[x, y][3] > 0 and p[x, y][:3] == dark]
-    if not found:
-        return out
-    for x, y in found:
-        p[x, y] = PC["SK"]
-    for x, y in found:
-        nx, ny = x + dx, y + dy
-        if 0 <= nx < S and 0 <= ny < S:
-            if p[nx, ny][:3] in SKIN_SET or p[nx, ny][:3] == dark:
-                p[nx, ny] = PC["EY"]
-            else:
-                p[x, y] = PC["EY"]
-    return out
-
-
-def recolor_arm_clear_right(im, x_start=21, y_start=19, y_end=25):
-    """Sağ kol/ön kol piksellerini temizler (el kaldırma / bıçak / düşünme pozları için)."""
-    out = im.copy()
-    p = out.load()
-    for y in range(y_start, y_end + 1):
-        for x in range(x_start, 27):
-            # Saç/pelerin alt uçlarını (x>=25) veya gövde ortasını bozmamak için dikkatli temizlik
-            if x >= 22 and y <= 24:
-                c = p[x, y][:3]
-                if c in (PC["NV"][:3], PC["NM"][:3], PC["OD"][:3], PC["RB"][:3], PC["PB"][:3], PC["S4"][:3], PC["SK"][:3], PC["OM"][:3]):
-                    p[x, y] = (0, 0, 0, 0)
-    return out
-
-
-# ---------- Codex yükleyici ----------
-meta = json.loads((SRC / "kareler.json").read_text(encoding="utf-8"))
-strips = {}
-
-
-def raw_frame(name, i):
-    assert i < meta["clips"][name]["count"], (name, i)
-    if name not in strips:
-        strips[name] = Image.open(SRC / f"{name}.png").convert("RGBA")
-    x, y = (i % 8) * S, (i // 8) * S
-    im = strips[name].crop((x, y, x + S, y + S))
-    return calm_eyes(im)
-
-
-def base_idle(i=0):
-    return enhance_contrast(raw_frame("03-Bekleme", i))
-
-
-# ---------- El çizimi kare üreticileri ----------
-
-def make_wave_row():
-    """Satır 3: Soğuk, vakur baş selamı + tek eldivenli el kalkışı ve buz-mavi parıltı."""
-    idle0 = base_idle(0)
-    # Kaldırılmış sağ el + koyu çivit eldiven (y=15..20)
-    frames = []
-    # f0: sakin bekleyiş
-    frames.append(idle0.copy())
-
-    def raised_hand(pose_lvl, nod_dy=0, blink=False, glint=0):
-        f = base_idle(0)
-        if nod_dy:
-            # Sadece baş üst kısmını (y<=15) yumuşak 1px eğ
-            head = f.crop((0, 0, S, 16))
-            body = f.crop((0, 16, S, S))
-            f = blank()
-            f.paste(body, (0, 16))
-            f.paste(head, (0, nod_dy), head)
-        # Sağ ön kolu kaldır (x=21..25)
-        for y in range(20, 24):
-            for x in range(22, 25):
-                if get_rgb(f, x, y) in (PC["NV"][:3], PC["NM"][:3], PC["OD"][:3], PC["RB"][:3], PC["PB"][:3]):
-                    put(f, x, y, (0, 0, 0, 0))
-        if pose_lvl == 1:
-            # Göğüs hizasında sakin kalkış
-            line(f, 21, 20, 24, 18, "OM")
-            put(f, 22, 20, "S2")
-            put(f, 23, 19, "S1")
-            put(f, 24, 18, "NV")
-            put(f, 25, 17, "OD")
-            put(f, 25, 18, "RB")
-        elif pose_lvl == 2:
-            # Omuz hizasında açık eldivenli el + buz-mavi elmas parıltı
-            line(f, 21, 20, 24, 17, "OM")
-            put(f, 22, 19, "S2")
-            put(f, 23, 18, "S1")
-            put(f, 24, 17, "NV")
-            put(f, 25, 16, "OD")
-            put(f, 26, 15, "OD")
-            put(f, 25, 17, "RB")
-            put(f, 26, 16, "PB")
-        if blink:
-            f = half_blink_on(f)
-        if glint == 1:
-            sparkle(f, 27, 13, "CI", "CY", size=1)
-        elif glint == 2:
-            sparkle(f, 27, 12, "CI", "CY", size=1)
-            put(f, 26, 13, "VL")
-            put(f, 28, 11, "W")
-        elif glint == -1:
-            put(f, 26, 14, "CY")
-        return f
-
-    frames.append(raised_hand(1, nod_dy=0, blink=False, glint=-1))
-    frames.append(raised_hand(2, nod_dy=1, blink=True, glint=2))
-    frames.append(raised_hand(1, nod_dy=0, blink=False, glint=1))
-    return frames
-
-
-def make_jump_row():
-    """Satır 4: Zahmetsiz Hiçlik dikey süzülüş sıçraması (5 kare)."""
-    idle0 = base_idle(0)
-    frames = []
-
-    # f0: hafif hazırlık çömelmesi, y=31 sağlam, ayak altında beliren camgöbeği halka
-    f0 = blank()
-    upper = idle0.crop((0, 0, S, 27))
-    legs = idle0.crop((0, 27, S, 32))
-    f0.paste(legs, (0, 27))
-    f0.alpha_composite(upper, (0, 1))
-    # Altına sönük mor-camgöbeği hazırlık parıltısı
-    for x in range(9, 22):
-        if get_rgb(f0, x, 31) is None:
-            put(f0, x, 31, "VP" if x in (10, 15, 16, 20) else "CY" if x in (11, 19) else "OM")
-    frames.append(f0)
-
-    # f1: yükseliş (y-2), çizmeler hafif bükülmüş, altta çiçeklenen halka
-    f1 = blank()
-    ellipse_ring(f1, 15.5, 30, 6.5, 1.3, "CY", fill="VP")
-    put(f1, 11, 30, "CI")
-    put(f1, 20, 30, "CI")
-    body1 = shift_im(idle0.crop((0, 0, S, 30)), 0, -2)
-    f1.alpha_composite(body1)
-    # Aşağı uzanan çizmeler (uçları y=29)
-    for lx in (12, 18):
-        rect(f1, lx, 27, lx + 1, 28, "NV")
-        put(f1, lx, 29, "OD")
-        put(f1, lx + 1, 29, "OM")
-    frames.append(f1)
-
-    # f2: tepe noktasında zarif havada asılı kalış (y-4, sağ diz hafif kıvrık, saç/pelerin açılmış)
-    f2 = blank()
-    ellipse_ring(f2, 15.5, 30.2, 8.2, 1.4, "CY", fill="VP", gaps=0.2, phase=0.4)
-    put(f2, 9, 29, "VL")
-    put(f2, 22, 29, "CI")
-    put(f2, 15, 31, "CI")
-    put(f2, 16, 31, "CI")
-    upper2 = shift_im(idle0.crop((0, 0, S, 26)), 0, -4)
-    f2.alpha_composite(upper2)
-    # Açılmış saç/pelerin uçları
-    line(f2, 6, 20, 4, 24, "OM")
-    line(f2, 7, 20, 5, 23, "S2")
-    line(f2, 25, 20, 27, 24, "OM")
-    line(f2, 24, 20, 26, 23, "S2")
-    # Sol bacak zarifçe uzamış, sağ diz hafif bükülü
-    rect(f2, 11, 22, 13, 25, "NV")
-    put(f2, 11, 25, "RB")
-    put(f2, 12, 26, "OD")
-    put(f2, 12, 27, "OM")
-    rect(f2, 17, 22, 19, 24, "NV")
-    put(f2, 18, 24, "RB")
-    put(f2, 19, 24, "OD")
-    put(f2, 19, 25, "OM")
-    sparkle(f2, 8, 27, "CI", "CY", size=0)
-    sparkle(f2, 24, 26, "CI", "VL", size=0)
-    frames.append(f2)
-
-    # f3: süzülerek iniş (y-2)
-    f3 = blank()
-    ellipse_ring(f3, 15.5, 30.2, 5.2, 1.1, "VP")
-    put(f3, 12, 30, "CY")
-    put(f3, 19, 30, "CY")
-    body3 = shift_im(idle0.crop((0, 0, S, 30)), 0, -1)
-    f3.alpha_composite(body3)
-    for lx in (12, 18):
-        put(f3, lx, 28, "NV")
-        put(f3, lx, 29, "OD")
-        put(f3, lx + 1, 29, "OD")
-    frames.append(f3)
-
-    # f4: sakin ve sağlam iniş (y=31), dağılan küçük kıvılcımlar
-    f4 = idle0.copy()
-    put(f4, 8, 30, "CY")
-    put(f4, 7, 29, "VL")
-    put(f4, 23, 30, "CY")
-    put(f4, 24, 29, "CI")
-    put(f4, 9, 31, "VP")
-    put(f4, 22, 31, "VP")
-    return [f0, f1, f2, f3, f4]
-
-
-def draw_crystal_cluster(im, height_level=3, pulse=0):
-    """y=31 zeminine sapasağlam oturan, sivri yüzeyli koyu-mor ve elektrik-camgöbeği Hiçlik Kristali."""
-    vein = ["CY", "CI", "VL", "CY", "CI"][pulse % 5]
-    edge = ["CI", "CY", "CY", "VL", "CY"][pulse % 5]
-    cmap = {
-        "d": "OD", "m": "OM", "v": "VP", "r": "RB",
-        "l": "VL", "c": vein, "i": edge, "w": "W",
-    }
-    if height_level == 1:
-        rows = [
-            ".......i.........",
-            "......cvd...i....",
-            "...i.dmvcm.cvd...",
-            "..dmdvvvvdmvvmd..",
-        ]
-        stamp(im, 7, 28, rows, cmap)
-    elif height_level == 2:
-        rows = [
-            ".....i............",
-            "....cvd.......i...",
-            "...dmvcm..i..cvd..",
-            "..dmvvcd.cvdmvvmd.",
-            ".dmmvrvdmvvcmvrvd.",
-            ".dmdmvrvcvvrmrvmd.",
-            ".ddddmmmmmmmmmddd.",
-        ]
-        stamp(im, 6, 25, rows, cmap)
-    else:
-        # Görkemli, sivri fasetli, İKİ yanda da seçilen kristal koltuğu (y=31 düz sağlam taban!)
-        rows = [
-            "...i......................",
-            "..cvd................i....",
-            ".dwvcm..............cvd...",
-            ".dmvcm.............dmvcm..",
-            "dmvvclm...i...i...dmvcvmd.",
-            "dmmvcvdm.cvdmcvd.dmvvclmd.",
-            "dmmvvvcdmvcvdvvcdmmvvcvmd.",
-            "dmmvrvrmvvcrvrvrmvvrmrvmd.",
-            "dmdmmvvrmrmvmrmrmvrmmmddd.",
-            ".dddddmmmmmmmmmmmmmdddd...",
-        ]
-        stamp(im, 3, 22, rows, cmap)
-        # Zeminde kesintisiz koyu-mor ve camgöbeği destek temeli
-        for x in range(4, 26):
-            if get_rgb(im, x, 31) is None:
-                put(im, x, 31, "OD" if x in (4, 25) else "OM" if x % 3 == 0 else "VP")
-        if pulse % 2 == 0:
-            sparkle(im, 5, 21, "CI", "CY", size=0)
-            put(im, 25, 23, "CY")
+    def __init__(self, rows=None):
+        if rows is None:
+            self.g = [["."] * S for _ in range(S)]
         else:
-            put(im, 6, 20, "CY")
-            sparkle(im, 24, 22, "CI", "VL", size=0)
+            assert len(rows) == S
+            self.g = [list(r) for r in rows]
+            for i, r in enumerate(self.g):
+                assert len(r) == S, f"satır {i} uzunluğu {len(r)}"
+
+    def copy(self):
+        c = Canvas()
+        c.g = [row[:] for row in self.g]
+        return c
+
+    def put(self, x, y, ch):
+        if ch != "." and 0 <= x < S and 0 <= y < S:
+            self.g[y][x] = ch
+
+    def clear(self, x, y):
+        if 0 <= x < S and 0 <= y < S:
+            self.g[y][x] = "."
+
+    def get(self, x, y):
+        if 0 <= x < S and 0 <= y < S:
+            return self.g[y][x]
+        return "."
+
+    def blit(self, rows, ox=0, oy=0, transparent="."):
+        for dy, line in enumerate(rows):
+            for dx, ch in enumerate(line):
+                if ch != transparent and ch != " ":
+                    self.put(ox + dx, oy + dy, ch)
+
+    def blit_canvas(self, other, y0=0, y1=S, dx=0, dy=0, x0=0, x1=S):
+        for y in range(max(0, y0), min(S, y1)):
+            for x in range(max(0, x0), min(S, x1)):
+                ch = other.g[y][x]
+                if ch != ".":
+                    self.put(x + dx, y + dy, ch)
+
+    def hflip(self):
+        c = Canvas()
+        for y in range(S):
+            for x in range(S):
+                c.g[y][S - 1 - x] = self.g[y][x]
+        return c
+
+    def line(self, x0, y0, x1, y1, ch):
+        steps = max(abs(x1 - x0), abs(y1 - y0), 1)
+        for i in range(steps + 1):
+            t = i / steps
+            self.put(round(x0 + (x1 - x0) * t), round(y0 + (y1 - y0) * t), ch)
+
+    def sparkle(self, cx, cy, core="0", edge="2"):
+        self.put(cx, cy, core)
+        for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+            self.put(cx + dx, cy + dy, edge)
+
+    def to_image(self):
+        im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        px = im.load()
+        for y in range(S):
+            for x in range(S):
+                ch = self.g[y][x]
+                if ch != ".":
+                    px[x, y] = PAL[ch]
+        return im
 
 
-def make_sit_row():
-    """Satır 5: y=31'e sapasağlam oturan sivri Hiçlik Kristali üstünde zarif dinlenme.
-    NOT: panel.rs portre göz kırpma karesi olarak Sit[3]'ü kullanır -> baş hizası Idle[0]'a çok yakın ve gözler kapalı!
+IDLE0 = Canvas(IDLE0_GRID)
+
+
+def set_eyes(c, mode="open", dx=0, dy=0):
+    """Ön yüz Skirk v3 gözlerini ayarlar (open, blink, half, left, right)."""
+    lx, rx, ey = 13 + dx, 18 + dx, 10 + dy
+    if mode == "open":
+        c.put(lx, ey, "F")
+        c.put(lx, ey + 1, "R")
+        c.put(rx, ey, "F")
+        c.put(rx, ey + 1, "R")
+    elif mode == "blink":
+        c.put(lx, ey, "E")
+        c.put(rx, ey, "E")
+        c.put(lx, ey + 1, "F")
+        c.put(lx - 1, ey + 1, "s")
+        c.put(rx, ey + 1, "F")
+        c.put(rx + 1, ey + 1, "s")
+    elif mode == "half":
+        c.put(lx, ey, "s")
+        c.put(rx, ey, "s")
+        c.put(lx, ey + 1, "F")
+        c.put(rx, ey + 1, "F")
+    elif mode == "right":
+        c.put(lx, ey, "E")
+        c.put(lx, ey + 1, "E")
+        c.put(rx, ey, "E")
+        c.put(rx, ey + 1, "E")
+        c.put(lx + 1, ey, "F")
+        c.put(lx + 1, ey + 1, "R")
+        c.put(rx + 1, ey, "F")
+        c.put(rx + 1, ey + 1, "R")
+    elif mode == "left":
+        c.put(lx, ey, "E")
+        c.put(lx, ey + 1, "E")
+        c.put(rx, ey, "E")
+        c.put(rx, ey + 1, "E")
+        c.put(lx - 1, ey, "F")
+        c.put(lx - 1, ey + 1, "R")
+        c.put(rx - 1, ey, "F")
+        c.put(rx - 1, ey + 1, "R")
+
+
+def sway_lower_hair(c, dx):
+    """Alt saç ve pelerin uçlarını (y=23..28) nazikçe kaydırır."""
+    if dx == 0:
+        return
+    src = c.copy()
+    for y in range(23, 29):
+        for x in range(4, 11):
+            c.clear(x, y)
+        for x in range(21, 28):
+            c.clear(x, y)
+    for y in range(23, 29):
+        for x in range(4, 11):
+            ch = src.get(x, y)
+            if ch != ".":
+                c.put(x + dx, y, ch)
+        for x in range(21, 28):
+            ch = src.get(x, y)
+            if ch != ".":
+                c.put(x + dx, y, ch)
+
+
+# ---------------------------------------------------------------------------
+# 3/4 SAĞA DÖNÜK SKIRK v3 BAŞ BİLEŞENLERİ (Run, Sit-Sleep, Dash, Glide)
+# Pürüzsüz yuvarlak yanak, onaylı yakut-kırmızı gözler ve huzurlu 2px kapalı uyku gözleri!
+# ---------------------------------------------------------------------------
+HEAD_R_OPEN = [
+    "..............0.................",  # 00
+    "........1111122.................",  # 01
+    "......1133334025................",  # 02
+    ".....13333446678................",  # 03
+    "....1333464444692...............",  # 04
+    "...A334644464466B0..............",  # 05
+    "...A4464446644665A..............",  # 06: yumuşak sağ saç kenarı
+    "...A4644466C6EE66A..............",  # 07: serin diyagonal alın
+    "..A464466C6EFEEEFC..............",  # 08: gözler (x+11, x+16) — çıkıntısız pürüzsüz yanak!
+    "..A6466C6C4EREEERC..............",  # 09: yakut-kırmızı gözler!
+    "..A646646C4sEEEEsC..............",  # 10: narin ince yanak (allıksız, soğuk)
+    "...A646464CCEEEECC..............",  # 11: yumuşak temiz çene
+]
+
+HEAD_R_CLOSED = [
+    "..............0.................",  # 00
+    "........1111122.................",  # 01
+    "......1133334025................",  # 02
+    ".....13333446678................",  # 03
+    "....1333464444692...............",  # 04
+    "...A334644464466B0..............",  # 05
+    "...A4464446644665A..............",  # 06
+    "...A4644466C6EE66A..............",  # 07
+    "..A464466C6EsEEEsC..............",  # 08: hafif düşük üst göz kapağı
+    "..A6466C6C4FFEsFFC..............",  # 09: 2px genişliğinde huzurlu KAPALI kirpik çizgisi!
+    "..A646646C4sEEEEsC..............",  # 10: dingin porselen yanak
+    "...A646464CCEEEECC..............",  # 11: yumuşak çene
+]
+
+HEAD_R_HALF = [
+    "..............0.................",  # 00
+    "........1111122.................",  # 01
+    "......1133334025................",  # 02
+    ".....13333446678................",  # 03
+    "....1333464444692...............",  # 04
+    "...A334644464466B0..............",  # 05
+    "...A4464446644665A..............",  # 06
+    "...A4644466C6EE66A..............",  # 07
+    "..A464466C6EsEEEsC..............",  # 08
+    "..A6466C6C4FREERFC..............",  # 09: yarı kısılmış uykulu yakut bakış
+    "..A646646C4sEEEEsC..............",  # 10
+    "...A646464CCEEEECC..............",  # 11
+]
+
+
+def draw_head_r(c, ox=2, oy=2, eyes="open"):
+    tpl = {"open": HEAD_R_OPEN, "closed": HEAD_R_CLOSED, "half": HEAD_R_HALF}[eyes]
+    c.blit(tpl, ox, oy)
+
+
+# ---------------------------------------------------------------------------
+# SATIR 0: Idle (6 kare)
+# ---------------------------------------------------------------------------
+def build_idle():
+    frames = []
+    # 0: Temel onaylı duruş
+    frames.append(IDLE0.copy())
+
+    # 1: Hafif sağa saç salınımı + toka parıltısı
+    f1 = IDLE0.copy()
+    sway_lower_hair(f1, 1)
+    f1.put(25, 0, "0")
+    frames.append(f1)
+
+    # 2: Sakin nefes + ince camgöbeği kıvılcım
+    f2 = IDLE0.copy()
+    sway_lower_hair(f2, 1)
+    f2.put(25, 1, "2")
+    f2.put(6, 21, "0")
+    frames.append(f2)
+
+    # 3: Ağır, soğuk göz kırpma
+    f3 = IDLE0.copy()
+    set_eyes(f3, "blink")
+    frames.append(f3)
+
+    # 4: Gözler yeniden açılır, saç sola hafif salınır
+    f4 = IDLE0.copy()
+    sway_lower_hair(f4, -1)
+    f4.put(26, 20, "2")
+    frames.append(f4)
+
+    # 5: Duruşa dingin dönüş
+    f5 = IDLE0.copy()
+    f5.put(25, 1, "0")
+    frames.append(f5)
+    return frames
+
+
+# ---------------------------------------------------------------------------
+# SATIR 1 & 2: RunRight (8 kare) & RunLeft (8 kare)
+# ---------------------------------------------------------------------------
+def build_run_right():
+    frames = []
+    # 8 fazlı ölçülü, asil 3/4 yürüyüş/koşu: (bob, stride, hair_wave)
+    phases = [
+        (0,  3, 0),  # 0: sağ ayak ileri temas
+        (1,  2, 1),  # 1: hafif çöküş
+        (0,  0, 1),  # 2: geçiş
+        (-1, -2, 0), # 3: yükselme
+        (0, -3, -1), # 4: sol ayak ileri temas
+        (1, -2, 0),  # 5: hafif çöküş
+        (0,  0, -1), # 6: geçiş
+        (-1, 2, 1),  # 7: yükselme
+    ]
+    for idx, (bob, st, hw) in enumerate(phases):
+        c = Canvas()
+        # Arkaya uçuşan uzun gümüş saç kuyruğu (sola doğru)
+        tail = [
+            "....A46444......",
+            "...A464446......",
+            "..A6464466......",
+            ".A6464C646......",
+            "A699C64646......",
+            "A19A.A646.......",
+            ".9A...A9........",
+        ]
+        c.blit(tail, 2 + (hw if hw < 0 else 0), 15 + bob)
+        if hw > 0:
+            c.blit(["A46", "9A."], 1, 18 + bob)
+
+        # Gövde (3/4 sağa dönük beyaz/lacivert/lila abyssal kıyafet)
+        torso = [
+            "....AC7997B.....",  # 14
+            "...A6C3IJ34C....",  # 15
+            "...A64377346A...",  # 16
+            "..A464344346A...",  # 17
+            "..A6KK3JJ3K6A...",  # 18
+            "..A6CB4II45KA...",  # 19
+            "..A6BB4584BKA...",  # 20
+            "..A6763IJ367A...",  # 21
+            ".A6996525569A...",  # 22
+            ".A1A.9525885A...",  # 23
+            ".9A..9L2K8KL9...",  # 24
+        ]
+        c.blit(torso, 8, 14 + bob)
+
+        # Kol salınımı (kozmik lila-lacivert eldiven)
+        arm_dx = -1 if st > 0 else (1 if st < 0 else 0)
+        c.blit(["KK", "B5", "79"], 16 + arm_dx, 19 + bob)
+        c.blit(["K6", "5B", "97"], 10 - arm_dx, 19 + bob)
+
+        # Bacaklar ve çizmeler (y=25..31, temas karelerinde y=31'de!)
+        ly = 25 + bob
+        foot_y = 31
+        if st >= 2:
+            # Sağ ileri, sol geri
+            c.blit(["LLL", "BBB", "779"], 16, ly)
+            c.blit(["A7.", "A8.", "979"], 17, min(foot_y - 2, ly + 3))
+            c.blit(["LLL", "BBB", "779"], 11, ly)
+            c.blit(["A7.", "A8.", "979"], 10, min(foot_y - 2, ly + 3))
+        elif st <= -2:
+            # Sol ileri, sağ geri
+            c.blit(["LLL", "BBB", "779"], 16, ly)
+            c.blit(["A7.", "A8.", "979"], 15, min(foot_y - 2, ly + 3))
+            c.blit(["LLL", "BBB", "779"], 12, ly)
+            c.blit(["A7.", "A8.", "979"], 13, min(foot_y - 2, ly + 3))
+        else:
+            # Geçiş: bacaklar birbirine yakın, arka ayak hafif kalkık
+            c.blit(["LLL", "BBB", "779"], 14, ly)
+            c.blit(["A7.", "A8.", "979"], 14, foot_y - 2)
+            c.blit(["LL.", "BB.", "79."], 12, ly)
+            c.blit(["A7", "97"], 11, foot_y - 3)
+
+        # 3/4 sağa dönük onaylı v3 baş
+        draw_head_r(c, ox=2, oy=2 + bob, eyes="open")
+
+        # İnce hareket parıltısı
+        if idx in (0, 4):
+            c.put(5, 22 + bob, "2")
+        frames.append(c)
+    return frames
+
+
+def build_run_left(run_right):
+    return [f.hflip() for f in run_right]
+
+
+# ---------------------------------------------------------------------------
+# SATIR 3: Wave (4 kare) — Soğuk selam + küçük camgöbeği parıltı
+# ---------------------------------------------------------------------------
+def build_wave():
+    frames = []
+    for i in range(4):
+        c = IDLE0.copy()
+        # Sağ kol (izleyiciye göre sağda, x=21..25) nazikçe yükselir
+        for y in range(18, 25):
+            for x in range(21, 27):
+                if c.get(x, y) in ("K", "5", "B", "7", "9", "A", "6", "1"):
+                    if x >= 22:
+                        c.clear(x, y)
+        if i == 0:
+            c.blit(["KK6", "5BK", "79."], 21, 18)
+            c.put(24, 16, "2")
+        elif i == 1:
+            c.blit(["..K", ".5K", "KB6", "79."], 21, 15)
+            c.sparkle(25, 13, "0", "2")
+        elif i == 2:
+            c.blit(["..0", ".5K", "KB6", "79."], 21, 14)
+            c.sparkle(25, 11, "0", "2")
+            sway_lower_hair(c, 1)
+        else:
+            c.blit([".5K", "KB6", "79."], 21, 16)
+            c.put(25, 13, "2")
+        frames.append(c)
+    return frames
+
+
+# ---------------------------------------------------------------------------
+# SATIR 4: Jump (5 kare) — Zahmetsiz Hiçlik dikey süzülüş sıçraması
+# ---------------------------------------------------------------------------
+def build_jump():
+    frames = []
+    # 0: Hafif hazırlık (y=31'de sabit, ayak altında camgöbeği ışıltı)
+    f0 = Canvas()
+    f0.blit_canvas(IDLE0, 0, 27, dx=0, dy=1)
+    f0.blit_canvas(IDLE0, 28, 32, dx=0, dy=0)
+    f0.blit(["..202..202.."], 10, 31)
+    frames.append(f0)
+
+    # 1: Zahmetsiz yükseliş (dy=-2, bacaklar hafif açık, saç ve etek süzülür)
+    f1 = Canvas()
+    f1.blit_canvas(IDLE0, 0, 26, dx=0, dy=-2)
+    f1.blit(["..9LLL..LLL9.."], 9, 24)
+    f1.blit(["...BBB..BBB..."], 9, 25)
+    f1.blit(["...779..779..."], 9, 26)
+    f1.blit(["....A7..A7...."], 9, 27)
+    f1.blit(["....97..97...."], 9, 28)
+    f1.blit(["..208802.."], 11, 30)
+    f1.sparkle(6, 22, "0", "2")
+    frames.append(f1)
+
+    # 2: Zirve süzülüş (dy=-3, tek diz hafif bükülü, camgöbeği aura halkası)
+    f2 = Canvas()
+    f2.blit_canvas(IDLE0, 0, 25, dx=0, dy=-3)
+    f2.blit(["..9LLL...LLL9."], 9, 22)
+    f2.blit(["..BBB.....BBB."], 9, 23)
+    f2.blit(["..779....779.."], 9, 24)
+    f2.blit(["..A8.....A7..."], 9, 25)
+    f2.blit(["..97.....A8..."], 9, 26)
+    f2.blit([".........97..."], 9, 27)
+    f2.blit([".28000082."], 11, 29)
+    f2.sparkle(26, 17, "0", "2")
+    f2.sparkle(5, 19, "0", "2")
+    frames.append(f2)
+
+    # 3: Süzülerek iniş (dy=-1, saçlar hafif kabarık)
+    f3 = Canvas()
+    f3.blit_canvas(IDLE0, 0, 29, dx=0, dy=-1)
+    f3.blit(["...A8...A8..."], 9, 28)
+    f3.blit(["..979...979.."], 9, 29)
+    f3.blit(["...20802..."], 11, 31)
+    frames.append(f3)
+
+    # 4: Sessiz iniş (y=31)
+    f4 = IDLE0.copy()
+    f4.put(10, 31, "2")
+    f4.put(21, 31, "2")
+    frames.append(f4)
+    return frames
+
+
+# ---------------------------------------------------------------------------
+# SATIR 5: Sit (8 kare) — HAVADA UYUMA (skirk_ref.mp4 00:11-00:27)
+# Kare 0-2: Yerden havalanıp havada oturma pozuna geçiş (SitDown / tersi SitUp)
+# Kare 3-7: Gözleri kapalı havada uyuma döngüsü (havada bükülü sol diz, sarkan
+#           sağ bacak, kucakta havada süzülen mavi kristal, uçuşan gümüş saçlar)
+# ---------------------------------------------------------------------------
+def build_sit():
+    frames = []
+
+    # 0: Yerden ayrılma başlangıcı — botların altında hiçlik ışıltısı, saçlar hafif havalanır
+    f0 = IDLE0.copy()
+    sway_lower_hair(f0, -1)
+    f0.blit(["2802", "...."], 14, 30)
+    f0.put(11, 31, "8")
+    f0.put(20, 31, "8")
+    f0.sparkle(23, 22, "0", "2")
+    frames.append(f0)
+
+    # 1: Havalanma & 3/4 dönüş (dy=-2) — sol diz kalkmaya başlar, gümüş saçlar sola savrulur
+    f1 = Canvas()
+    f1.blit([
+        "...A464446...",
+        "..A4644466...",
+        ".A6464466C...",
+        "A699C64646...",
+        "A19A.A646....",
+    ], 3, 14)
+    f1.blit([
+        "...AC7997B...",
+        "..A6C3IJ34C..",
+        "..A64377346A.",
+        ".A464344346A.",
+        ".A6KK3JJ3K6A.",
+        ".A6CB4II45KA.",
+        ".A6BB4584BKA.",
+        ".A6763IJ367A.",
+        "A6996525569A.",
+    ], 10, 12)
+    # Bacaklar: sol bacak hafif öne kalkık, sağ bacak aşağı süzülür
+    f1.blit(["..LLL9", ".BBB..", ".779..", "A8....", "97...."], 14, 21)
+    f1.blit(["LLL.", "BBB.", "779.", ".A8.", ".97."], 19, 20)
+    draw_head_r(f1, ox=3, oy=1, eyes="open")
+    f1.blit(["..820028.."], 12, 30)
+    f1.sparkle(24, 18, "0", "2")
+    frames.append(f1)
+
+    # 2: Tam havada oturma pozuna geçiş (dy=-4), gözler yarı kapalı, kristal oluşuyor
+    f2 = _draw_floating_sleep(bob=0, eyes="half", hair_phase=0, shard_dy=0, glow=1)
+    frames.append(f2)
+
+    # 3-7: 5 karelik kusursuz HAVADA UYUMA döngüsü (gözler huzurla KAPALI!)
+    loop_specs = [
+        (0,  0,  0, 1),  # 3
+        (-1, 1, -1, 2),  # 4: nazikçe 1px yükselir, kristal parlar
+        (-1, 2, -1, 2),  # 5: zirvede dingin süzülüş
+        (0,  1,  0, 1),  # 6: hafifçe alçalır
+        (1,  0,  1, 1),  # 7: yumuşak dip, 3'e akıcı bağlanır
+    ]
+    for bob, hp, sdy, gl in loop_specs:
+        frames.append(_draw_floating_sleep(bob=bob, eyes="closed", hair_phase=hp, shard_dy=sdy, glow=gl))
+    return frames
+
+
+def _draw_floating_sleep(bob, eyes, hair_phase, shard_dy, glow):
+    """skirk_ref.mp4 00:13-00:24 havada uyuma pozu:
+    Sağa 3/4 eğimli, sol diz yukarı bükülü, sağ bacak zarifçe aşağı sarkık,
+    eller kucakta havada süzülen mavi kristal tutuyor, gümüş saçlar sola dalgalanıyor.
     """
-    idle0 = base_idle(0)
-    frames = []
+    c = Canvas()
+    by = 1 + bob  # 4-5px yerden yüksekte!
 
-    # f0: ayakta, yanında kristal filizleniyor (y=31)
-    f0 = blank()
-    draw_crystal_cluster(f0, height_level=1, pulse=0)
-    f0.alpha_composite(idle0)
-    frames.append(f0)
-
-    # f1: hafif eğilerek kristalin büyümesini izliyor (y=31) — paste y=26 düzeltildi!
-    f1 = blank()
-    draw_crystal_cluster(f1, height_level=2, pulse=1)
-    body1 = blank()
-    body1.paste(idle0.crop((0, 26, S, 32)), (0, 26))
-    body1.alpha_composite(idle0.crop((0, 0, S, 26)), (0, 1))
-    f1.alpha_composite(half_blink_on(body1))
-    frames.append(f1)
-
-    def seated_pose(pulse, closed=True, sway=0):
-        f = blank()
-        draw_crystal_cluster(f, height_level=3, pulse=pulse)
-        # Üst gövde/baş: Idle[0]'dan sadece +2px aşağıda (panel portresiyle kusursuz uyum!)
-        head_torso = idle0.crop((0, 0, S, 22))
-        head_torso = close_eyes_on(head_torso) if closed else half_blink_on(head_torso)
-        f.alpha_composite(head_torso, (0, 2))
-        # Sağ saç ucunda nazik nefes salınımı
-        if sway != 0:
-            put(f, 24 + sway, 23, "OM")
-            put(f, 23 + sway, 22, "S2")
-        # Kristal yüzeyine net oturan etek/kalça kenarı (keskin gümüş-mor ayrım!)
-        rect(f, 11, 24, 20, 25, "RB")
-        line(f, 11, 24, 20, 24, "PB")
-        put(f, 15, 24, "W")
-        put(f, 16, 24, "CY")
-        line(f, 10, 25, 21, 25, "OD")
-        # Sağda yere düz basan kalın çizme (y=31!), solda kristal önüne kıvrılmış destekli çizme (y=31!)
-        # Orta kristal yüzeyinde parlak faset damarı (çizmelerin arasında boşluk yerine ışıldayan kristal!)
-        put(f, 15, 27, "VP")
-        put(f, 16, 27, "CY" if pulse % 2 == 0 else "VL")
-        put(f, 15, 28, "CY" if pulse % 2 == 1 else "RB")
-        put(f, 16, 28, "CI" if pulse % 3 == 0 else "VP")
-        put(f, 15, 29, "RB")
-        put(f, 16, 29, "VP")
-        put(f, 15, 30, "VP")
-        put(f, 16, 30, "RB")
-        rect(f, 17, 26, 19, 30, "NV")
-        put(f, 17, 27, "RB")
-        put(f, 19, 26, "OM")
-        rect(f, 17, 31, 20, 31, "OD")
-        put(f, 19, 31, "OM")
-        rect(f, 12, 26, 14, 30, "NV")
-        put(f, 13, 27, "RB")
-        put(f, 12, 26, "OM")
-        rect(f, 11, 31, 14, 31, "OD")
-        put(f, 12, 31, "OM")
-        # İki yanda sarkan sivri parlayan kristal uçlarını öne çıkar (koltuk okunaklılığı!)
-        put(f, 5, 24, "CI" if pulse % 2 == 0 else "CY")
-        put(f, 6, 25, "CY")
-        put(f, 24, 25, "CI" if pulse % 2 == 1 else "CY")
-        put(f, 25, 26, "CY")
-        return f
-
-    frames.append(seated_pose(2, closed=False, sway=0))
-    for k, (p_idx, sw) in enumerate([(0, 0), (1, 1), (2, 1), (3, 0), (4, 0)]):
-        fr = seated_pose(p_idx, closed=True, sway=sw)
-        sy = 19 - (k % 3) * 2
-        put(fr, 4 + (k % 2), sy, "CY" if k % 2 == 0 else "VL")
-        if k in (1, 3):
-            put(fr, 5 + (k % 2), sy - 1, "CI")
-        frames.append(fr)
-    return frames
-
-
-def make_talk_row():
-    """Satır 6: Sakin, ölçülü el hareketleri ile konuşma (6 kare)."""
-    frames = []
-    specs = [
-        (0, 0, False, 0),
-        (1, 0, False, 1),
-        (2, 0, False, 2),
-        (1, 1, False, 1),
-        (2, 0, True, 0),
-        (0, 0, False, 0),
+    # 1) Arkaya sıfır yerçekiminde dalgalanan uzun gümüş saçlar ve beyaz pelerin kuyrukları
+    hair_waves = [
+        [
+            ".....A334464..",
+            "...AA4464446..",
+            "..A44644466C..",
+            ".A464466466C..",
+            "A64664C6464C..",
+            "A69C6464C64...",
+            ".A9A.A6466....",
+            "..9...A69.....",
+            ".......9......",
+        ],
+        [
+            "....A334464...",
+            "..AA4464446...",
+            ".A44644466C...",
+            "A464466466C...",
+            "A64664C6464C..",
+            ".A69C6464C64..",
+            "..A9A.A6466...",
+            "...9...A69....",
+            "........9.....",
+        ],
+        [
+            "......A334464.",
+            "....AA4464446.",
+            "..A44644466C..",
+            ".A464466466C..",
+            "A64664C6464C..",
+            "A69C6464C64...",
+            ".A9A..A6466...",
+            "..9....A69....",
+            "........9.....",
+        ],
     ]
-    for g, head_dx, blink, orb in specs:
-        f = base_idle(0)
-        if head_dx:
-            head = f.crop((0, 0, S, 15))
-            body = f.crop((0, 15, S, S))
-            f = blank()
-            f.paste(body, (0, 15))
-            f.paste(head, (head_dx, 0), head)
-        if blink:
-            f = half_blink_on(f)
-        if g > 0:
-            # Sağ eli açıklayıcı biçimde öne/yana kaldır
-            for y in range(20, 24):
-                for x in range(22, 25):
-                    if get_rgb(f, x, y) in (PC["NV"][:3], PC["NM"][:3], PC["OD"][:3], PC["RB"][:3]):
-                        put(f, x, y, (0, 0, 0, 0))
-            if g == 1:
-                line(f, 21, 20, 24, 19, "OM")
-                put(f, 23, 19, "S1")
-                put(f, 24, 18, "NV")
-                put(f, 25, 18, "OD")
+    c.blit(hair_waves[hair_phase % 3], 1, 10 + by)
+
+    # 2) Havada hafif geriye yaslı gövde (beyaz elbise + altın kolye + koyu boyunluk)
+    torso = [
+        "...AC7997B....",  # y=12+by
+        "..A6C3IJ34C...",  # 13
+        "..A64377346A..",  # 14
+        ".A464344346A..",  # 15
+        ".A6443JJ346A..",  # 16
+        ".A6KK4II4K6A..",  # 17: kucakta kavuşan kozmik lila kollar
+        ".A6CB5KK5BKA..",  # 18: kavuşuk eller (kristalin altı)
+        ".A664458466A..",  # 19: beyaz etek katı
+        "A69643IJ349A..",  # 20: etek açılımı
+    ]
+    c.blit(torso, 9, 12 + by)
+
+    # 3) Havada bükülü yüksek sol bacak + aşağı sarkan zarif sağ bacak (video 00:14-00:22!)
+    # Sağ bacak (arkada, zarifçe aşağı çapraz sarkan ince çizmeli bacak)
+    c.blit([
+        "LLL..",  # 21
+        "BBB..",  # 22
+        "779..",  # 23
+        ".A8..",  # 24
+        ".97..",  # 25
+    ], 15, 21 + by)
+    # Sol bacak (önde, diz yüksekçe bükülü — görünmez tahtta oturur gibi!)
+    c.blit([
+        ".KLL88.",  # 19: diz öne yükselir
+        "LLBB5L.",  # 20: uyluk + bükülü diz
+        "...BBB.",  # 21: incik aşağı iner
+        "...779.",  # 22
+        "..A89..",  # 23
+        "..97...",  # 24: zarif sivri bot ucu havada!
+    ], 18, 19 + by)
+
+    # 4) Kucak/el üstünde süzülen parlayan mavi-camgöbeği Hiçlik Kristali
+    cx, cy = 22, 15 + by + shard_dy
+    c.put(cx, cy - 1, "0")
+    c.put(cx, cy, "2")
+    c.put(cx, cy + 1, "8")
+    if glow >= 2:
+        c.put(cx - 1, cy, "2")
+        c.put(cx + 1, cy, "2")
+
+    # 5) 3/4 sağa dönük, hafif eğik, gözleri HUZURLA KAPALI Skirk v3 başı
+    draw_head_r(c, ox=2, oy=by, eyes=eyes)
+
+    # 6) Etrafta yavaşça süzülen küçük geometrik kristal parçacıkları (video 00:15-00:23)
+    sh_off = hair_phase % 3
+    c.blit([".2", "85"], 25, 19 + by - sh_off)
+    c.put(7, 23 + by + (1 if sh_off == 1 else 0), "K")
+    c.put(26, 13 + by + (sh_off // 2), "0" if glow >= 2 else "2")
+
+    # 7) Zemin hizasında (y=30..31) hafif hiçlik gölgesi/parıltısı (havada duruşu belirginleştirir!)
+    c.blit(["...758202857..."], 9, 31)
+    if glow >= 2:
+        c.blit([".....202....."], 10, 30)
+    return c
+
+
+# ---------------------------------------------------------------------------
+# SATIR 6: Talk (6 kare) — Ölçülü, sakin konuşma
+# ---------------------------------------------------------------------------
+def build_talk():
+    frames = []
+    for i in range(6):
+        c = IDLE0.copy()
+        # Konuşurken hafif tek el jesti (x=21..25)
+        if i in (1, 2, 3):
+            for y in range(19, 25):
+                for x in range(22, 26):
+                    c.clear(x, y)
+            if i == 1:
+                c.blit(["K6", "5B", "79"], 22, 18)
+            elif i == 2:
+                c.blit([".K", "5K", "B7"], 22, 17)
+                c.put(24, 15, "2")
             else:
-                line(f, 21, 20, 25, 17, "OM")
-                put(f, 22, 19, "S2")
-                put(f, 23, 18, "S1")
-                put(f, 24, 17, "NV")
-                put(f, 25, 16, "OD")
-                put(f, 26, 16, "RB")
-        if orb == 1:
-            put(f, 26, 15, "CY")
-        elif orb == 2:
-            sparkle(f, 27, 14, "CI", "CY", size=0)
-        frames.append(f)
+                c.blit(["K6", "5B", "79"], 22, 18)
+        elif i == 4:
+            set_eyes(c, "half")
+        if i in (2, 4):
+            sway_lower_hair(c, 1)
+        frames.append(c)
     return frames
 
 
-def draw_void_blade(im, x0, y0, x1, y1, bright=False):
-    """Kalınlığı ve kontrastı net Hiçlik bıçağı (koyu çivit gövde + elektrik camgöbeği keskin kenar)."""
-    steps = max(abs(x1 - x0), abs(y1 - y0), 1)
-    dx = (x1 - x0) / steps
-    dy = (y1 - y0) / steps
-    # Kabza
-    put(im, x0, y0, "OD")
-    put(im, round(x0 + dy), round(y0 - dx), "VP")
-    put(im, round(x0 - dy), round(y0 + dx), "VP")
-    for i in range(1, steps + 1):
-        t = i / steps
-        bx = round(x0 + (x1 - x0) * t)
-        by = round(y0 + (y1 - y0) * t)
-        # Dış elektrik kenar, iç beyaz-camgöbeği çekirdek, gölge taban
-        core = "CI" if (bright or t > 0.45) else "CY"
-        put(im, bx, by, core)
-        if i < steps:
-            nx, ny = round(bx - dy), round(by + dx)
-            px, py = round(bx + dy), round(by - dx)
-            put(im, nx, ny, "CY" if t > 0.25 else "VP")
-            if i <= steps - 2:
-                put(im, px, py, "OD" if t < 0.5 else "OM")
-
-
-def draw_arc(im, cx, cy, r, a0, a1, col_outer="CY", col_core="CI"):
-    steps = 16
-    for i in range(steps + 1):
-        ang = a0 + (a1 - a0) * (i / steps)
-        x = round(cx + math.cos(ang) * r)
-        y = round(cy + math.sin(ang) * r)
-        put(im, x, y, col_core if 0.25 < i / steps < 0.8 else col_outer)
-        if 0.2 < i / steps < 0.85:
-            x2 = round(cx + math.cos(ang) * (r - 1.0))
-            y2 = round(cy + math.sin(ang) * (r - 1.0))
-            put(im, x2, y2, "VP" if i % 2 == 0 else col_outer)
-
-
-def make_play_row():
-    """Satır 7: Çift Hiçlik Bıçağı çağırma ve çevirme (6 kare)."""
-    # Geniş, kararlı savaş duruşu (y=31 sağlam)
-    stance0 = base_idle(0)
-    # Bacakları 1px dışa açarak sağlam dövüş duruşu oluştur
-    stance = blank()
-    stance.paste(stance0.crop((0, 0, S, 26)), (0, 0))
-    left_leg = stance0.crop((10, 26, 16, 32))
-    right_leg = stance0.crop((16, 26, 22, 32))
-    stance.paste(left_leg, (9, 26))
-    stance.paste(right_leg, (17, 26))
-    # Sağ ve sol kalça arası birleşim dolgusu
-    rect(stance, 14, 25, 17, 26, "NV")
-    put(stance, 15, 25, "RB")
-    put(stance, 16, 25, "PB")
-
+# ---------------------------------------------------------------------------
+# SATIR 7: Play (6 kare) — Çift Hiçlik Bıçağı çevirme
+# ---------------------------------------------------------------------------
+def build_play():
     frames = []
-    # f0: çağırma pozu, iki elde mor-camgöbeği kabza kıvılcımları
-    f0 = stance.copy()
-    sparkle(f0, 7, 22, "CI", "VP", size=0)
-    sparkle(f0, 24, 22, "CI", "CY", size=0)
-    frames.append(f0)
-
-    # f1: çift bıçak çapraz aşağı-sol ve yukarı-sağ ateşlenir
-    f1 = stance.copy()
-    draw_void_blade(f1, 8, 22, 2, 27, bright=False)
-    draw_void_blade(f1, 23, 21, 29, 14, bright=True)
-    frames.append(f1)
-
-    # f2: geniş sağ üst hilal kesişi + sol bıçak ters alçak savurma
-    f2 = stance.copy()
-    draw_arc(f2, 22, 18, 8.2, -1.35, 0.55, "CY", "CI")
-    draw_void_blade(f2, 23, 20, 30, 16, bright=True)
-    draw_void_blade(f2, 8, 21, 2, 18, bright=False)
-    sparkle(f2, 29, 12, "CI", "CY", size=0)
-    frames.append(f2)
-
-    # f3: ters dönme — sol yüksek bıçak kesişi + sağ alçak ters kesiş
-    f3 = stance.copy()
-    draw_arc(f3, 9, 18, 8.0, math.pi - 0.55, math.pi + 1.35, "CY", "CI")
-    draw_void_blade(f3, 8, 20, 1, 14, bright=True)
-    draw_void_blade(f3, 23, 22, 30, 26, bright=False)
-    sparkle(f3, 2, 13, "CI", "VP", size=0)
-    frames.append(f3)
-
-    # f4: göğüs önünde çapraz X-gard parıltısı
-    f4 = stance.copy()
-    draw_void_blade(f4, 12, 21, 22, 14, bright=True)
-    draw_void_blade(f4, 19, 21, 9, 14, bright=True)
-    sparkle(f4, 16, 17, "W", "CY", size=1)
-    frames.append(f4)
-
-    # f5: bıçaklar yanlara zarifçe iner, sönen enerji
-    f5 = stance.copy()
-    draw_void_blade(f5, 8, 22, 4, 27, bright=False)
-    draw_void_blade(f5, 23, 22, 27, 27, bright=False)
-    put(f5, 3, 28, "CY")
-    put(f5, 28, 28, "VL")
-    frames.append(f5)
+    for i in range(6):
+        c = IDLE0.copy()
+        # İki elde buz-mavi & koyu lacivert kristal bıçaklar
+        if i == 0:
+            c.line(4, 19, 8, 22, "2")
+            c.put(4, 19, "0")
+            c.line(23, 22, 27, 19, "2")
+            c.put(27, 19, "0")
+        elif i == 1:
+            c.line(3, 14, 8, 20, "2")
+            c.line(4, 14, 8, 19, "0")
+            c.line(23, 20, 28, 14, "2")
+            c.line(23, 19, 27, 14, "0")
+        elif i == 2:
+            # Çapraz parlak hilal kesişi
+            c.line(2, 12, 10, 18, "0")
+            c.line(3, 13, 10, 19, "2")
+            c.line(21, 18, 29, 12, "0")
+            c.line(21, 19, 28, 13, "2")
+            c.sparkle(15, 7, "0", "2")
+            sway_lower_hair(c, 1)
+        elif i == 3:
+            c.line(3, 24, 9, 18, "2")
+            c.put(3, 24, "0")
+            c.line(22, 18, 28, 24, "2")
+            c.put(28, 24, "0")
+            c.blit(["2002"], 14, 16)
+            sway_lower_hair(c, -1)
+        elif i == 4:
+            c.line(5, 16, 9, 21, "8")
+            c.line(22, 21, 26, 16, "8")
+            c.sparkle(5, 15, "0", "2")
+            c.sparkle(26, 15, "0", "2")
+        else:
+            c.put(6, 20, "2")
+            c.put(25, 20, "2")
+        frames.append(c)
     return frames
 
 
-def make_think_row():
-    """Satır 8: Kollar kavuşuk / el çenede soğuk taktik düşünce ve yan bakış (6 kare)."""
-    def crossed_arms(im):
-        # Göğüs hizasında koyu lacivert + gümüş kenarlı kavuşuk kollar
-        rect(im, 10, 19, 21, 21, "NV")
-        line(im, 10, 19, 21, 19, "OM")
-        line(im, 11, 20, 19, 20, "S2")
-        line(im, 12, 21, 20, 21, "OD")
-        put(im, 15, 20, "RB")
-        put(im, 16, 20, "GD")
-        put(im, 10, 20, "OD")
-        put(im, 21, 20, "OD")
-
-    def hand_chin(im):
-        # Sol kol belde çapraz, sağ kalın ön kol çene altına kıvrık (temiz okunaklı siluet!)
-        rect(im, 10, 19, 17, 21, "NV")
-        line(im, 10, 19, 17, 19, "OM")
-        line(im, 11, 20, 16, 20, "S2")
-        line(im, 10, 21, 17, 21, "OD")
-        # Sağ kol dirsekten çeneye yükseliyor
-        rect(im, 18, 19, 21, 21, "S1")
-        line(im, 21, 18, 21, 21, "OM")
-        rect(im, 17, 16, 19, 18, "NV")
-        put(im, 18, 17, "S2")
-        put(im, 17, 15, "OD")
-        put(im, 18, 15, "OD")
-        put(im, 19, 15, "RB")
-
+# ---------------------------------------------------------------------------
+# SATIR 8: Think (6 kare) — Soğuk taktik düşünce, yan bakış
+# ---------------------------------------------------------------------------
+def build_think():
     frames = []
-    # f0: kollar kavuşuk, sağa sakin bakış
-    f0 = shift_eyes(base_idle(0), dx=1, dy=0)
-    crossed_arms(f0)
-    frames.append(f0)
-
-    # f1: sağ el çeneye kalkıyor, sağ-yukarı bakış
-    f1 = shift_eyes(base_idle(0), dx=1, dy=-1)
-    hand_chin(f1)
-    frames.append(f1)
-
-    # f2: el çenede, üstte beliren ince camgöbeği taktik yıldız/rün
-    f2 = shift_eyes(base_idle(0), dx=1, dy=-1)
-    hand_chin(f2)
-    put(f2, 26, 6, "CY")
-    put(f2, 26, 5, "CI")
-    frames.append(f2)
-
-    # f3: sakin kapalı gözle derin düşünce
-    f3 = close_eyes_on(base_idle(0))
-    hand_chin(f3)
-    sparkle(f3, 26, 6, "CI", "CY", size=0)
-    frames.append(f3)
-
-    # f4: anlama/çözüm — gözler açık, parlak rün parlaması
-    f4 = shift_eyes(base_idle(0), dx=0, dy=0)
-    hand_chin(f4)
-    sparkle(f4, 26, 5, "W", "CY", size=1)
-    frames.append(f4)
-
-    # f5: el sakinçe kavuşuk kollara iner
-    f5 = base_idle(0)
-    crossed_arms(f5)
-    put(f5, 26, 5, "VL")
-    frames.append(f5)
+    for i in range(6):
+        c = IDLE0.copy()
+        if i in (1, 2, 3, 4):
+            set_eyes(c, "right" if i in (1, 2) else "left")
+            # Çene altına gelen tek eldivenli el
+            c.blit(["5K", "7B"], 18, 14)
+        if i == 2:
+            c.sparkle(26, 8, "0", "2")
+        elif i == 3:
+            c.sparkle(27, 7, "0", "8")
+        elif i == 4:
+            c.put(26, 8, "2")
+        frames.append(c)
     return frames
 
 
-def draw_space_rift(im, cx, cy, half_len, half_thick, angle=-0.26, phase=0):
-    """Koyu uzay çekirdekli, elektrik-mor/camgöbeği çatlaklı görkemli Hiçlik Uzay Yarığı."""
-    ca, sa = math.cos(angle), math.sin(angle)
-    for y in range(S):
-        for x in range(S):
-            dx, dy = x - cx, y - cy
-            # Döndürülmüş yarık ekseni
-            u = dx * ca + dy * sa
-            v = -dx * sa + dy * ca
-            if abs(u) > half_len + 2.5:
-                continue
-            un = abs(u) / max(half_len, 0.5)
-            # Badem / keskin yarık profili
-            env = (1.0 - un * un) ** 0.85 if un < 1.0 else 0.0
-            # Hafif titreşen kenar çentikleri
-            jag = 0.55 * math.sin(u * 1.45 + phase * 1.2)
-            w_here = half_thick * env + (0.6 if env > 0.2 else 0.0)
-            av = abs(v + jag * 0.25)
-            if env > 0.0 and av <= w_here * 0.58:
-                # Derin uzay içi ve yıldız benekleri
-                if ((x * 7 + y * 13 + phase * 3) % 19 == 0) and av < w_here * 0.4:
-                    put(im, x, y, "W" if (x + phase) % 2 == 0 else "CI")
-                else:
-                    put(im, x, y, "VD" if av < w_here * 0.35 else "OD")
-            elif env > 0.0 and av <= w_here * 0.92:
-                put(im, x, y, "VP" if (int(u + phase) % 3 != 0) else "RB")
-            elif env > 0.0 and av <= w_here * 1.28:
-                put(im, x, y, "CY" if (int(u * 2 + phase) % 3 != 0) else "CI")
-            elif un < 1.12 and av <= 0.75:
-                # Keskin uç parlamaları
-                put(im, x, y, "CI" if un < 1.04 else "CY")
-    # Yarığın etrafında temiz, kopuk olmayan hafif aura kıvılcımları
-    for k in range(4):
-        ang = phase * 0.7 + k * (math.pi / 2)
-        sx = round(cx + math.cos(ang) * (half_len * 0.65))
-        sy = round(cy + math.sin(ang) * (half_thick + 3.2))
-        put(im, sx, sy, "CI" if k % 2 == 0 else "VL")
+# ---------------------------------------------------------------------------
+# SATIR 9-10: Doll (16 kare) — UZAY YARIĞINA GİRİŞ/ÇIKIŞ (skirk_ref.mp4 00:02-00:09)
+#   0-4 : Yarığı yatay kesip açar ve yarığın içine dalar!
+#   5-12: Yalnız parçalanmış cam-kristal görünümlü Hiçlik Yarığı döngüsü
+#  13-15: Parçalanmış yarıktan buz kılıcıyla adım atıp çıkar ve yarık kapanır
+# ---------------------------------------------------------------------------
+def _draw_shattered_rift(c, phase=0, wide=True):
+    """skirk_ref.mp4 00:06-00:08'deki kırık cam görünümlü koyu uzay yarığı."""
+    if wide:
+        core = [
+            "..............2...............",  # y=6
+            ".............252..............",  # 7
+            "............25V52.............",  # 8
+            "...........25VVV52............",  # 9
+            ".........25VVVVVV52...........",  # 10
+            "....202255VVVVVVVV552202......",  # 11
+            ".02255VVVVVVVVVVVVVVVV55220...",  # 12
+            "2055VVVVVVVVVVVVVVVVVVVV5502..",  # 13
+            ".02255VVVVVVVVVVVVVVVV55220...",  # 14
+            "....202255VVVVVVVV552202......",  # 15
+            ".........25VVVVVV52...........",  # 16
+            "..........25VVVV52............",  # 17
+            "...........25VV52.............",  # 18
+            "............2552..............",  # 19
+            ".............22...............",  # 20
+        ]
+        c.blit(core, 1, 6)
+        # Kırık cam çatlak kolları (fazla hafifçe titreşir)
+        c.line(8, 8, 13, 11, "0" if phase % 4 == 0 else "2")
+        c.line(23, 8, 18, 11, "0" if phase % 4 == 2 else "2")
+        c.line(9, 19, 13, 16, "2" if phase % 4 == 1 else "8")
+        c.line(22, 19, 18, 16, "2" if phase % 4 == 3 else "8")
+        c.line(15, 4, 15, 7, "0" if phase % 2 == 0 else "2")
+        # Karanlık hiçlik çekirdeğinde yavaşça dönen derin uzay yıldızları
+        stars = [(12, 13), (18, 12), (15, 15), (14, 11), (19, 14), (11, 12), (16, 10), (17, 15)]
+        st1 = stars[phase % 8]
+        st2 = stars[(phase + 4) % 8]
+        c.put(st1[0], st1[1], "8")
+        c.put(st2[0], st2[1], "L")
+        c.put(15, 13, "5" if phase % 2 == 0 else "7")
+    else:
+        slit = [
+            ".........202.........",
+            "....02255VVV55220....",
+            "02255VVVVVVVVVVV55220",
+            "....02255VVV55220....",
+            ".........202.........",
+        ]
+        c.blit(slit, 5, 12)
 
-
-def dissolve_into_rift(base_im, phase_k):
-    """phase_k: 0 (başlangıç) .. 1 (neredeyse tamamen soğurulmuş). Temiz girdap daralması — yatay çizgi gürültüsü yok!"""
-    out = blank()
-    p = base_im.load()
-    cx, cy = 15.5, 16.5
-    sx = max(0.28, 1.0 - phase_k * 0.72)
-    sy = max(0.22, 1.0 - phase_k * 0.78)
-    for y in range(S):
-        for x in range(S):
-            src_x = round(cx + (x - cx) / sx)
-            src_y = round(cy + (y - cy) / sy)
-            if 0 <= src_x < S and 0 <= src_y < S:
-                r, g, b, a = p[src_x, src_y]
-                if a > 0:
-                    dist = math.hypot((x - cx) / 7.5, (y - cy) / 5.5)
-                    if phase_k > 0.65:
-                        put(out, x, y, "CI" if dist < 0.45 else "VL" if dist < 0.85 else "VP")
-                    elif dist > 1.05:
-                        put(out, x, y, "VL" if (x + y) % 2 == 0 else "CY")
-                    else:
-                        put(out, x, y, (r, g, b, a))
-    return out
-
-
-def make_doll_rows():
-    """Satır 9-10 (16 kare): Görkemli Hiçlik Uzay Yarığı (0-4 açıp girer, 5-12 yarık, 13-15 çıkar)."""
-    idle0 = base_idle(0)
-    frames = []
-
-    # 0: eldivenli sağ el merkeze yükselir
-    f0 = idle0.copy()
-    line(f0, 21, 20, 17, 17, "OM")
-    put(f0, 16, 17, "OD")
-    put(f0, 15, 17, "CY")
-    frames.append(f0)
-
-    # 1: havayı yararak camgöbeği kesiş başlatır
-    f1 = blank()
-    draw_space_rift(f1, 15.5, 16.5, 6.0, 0.8, angle=-0.28, phase=1)
-    f1.alpha_composite(idle0)
-    line(f1, 7, 19, 24, 14, "CY")
-    put(f1, 15, 16, "CI")
-    put(f1, 16, 16, "W")
-    frames.append(f1)
-
-    # 2: yarık arkasında genişler
-    f2 = blank()
-    draw_space_rift(f2, 15.5, 16.5, 11.0, 2.5, angle=-0.26, phase=2)
-    f2.alpha_composite(idle0)
-    frames.append(f2)
-
-    # 3: Skirk temiz dikey Hiçlik şeritleriyle içeri çekilmeye başlar
-    f3 = blank()
-    draw_space_rift(f3, 15.5, 16.5, 12.0, 4.0, angle=-0.26, phase=3)
-    f3.alpha_composite(dissolve_into_rift(idle0, 0.45))
-    frames.append(f3)
-
-    # 4: son siluet yarığa emilir
-    f4 = blank()
-    draw_space_rift(f4, 15.5, 16.5, 12.5, 5.2, angle=-0.26, phase=4)
-    f4.alpha_composite(dissolve_into_rift(idle0, 0.85))
-    frames.append(f4)
-
-    # 5-11: Saf, görkemli, nabız gibi atan Hiçlik Uzay Yarığı (her kare >140 mantıksal piksel!)
-    rift_sizes = [
-        (12.5, 5.6, 5),
-        (13.0, 6.3, 6),
-        (13.2, 6.8, 7),
-        (12.8, 6.2, 8),
-        (13.4, 7.0, 9),
-        (12.6, 6.0, 10),
-        (12.0, 5.2, 11),
+    # Dış kenarda dolaşan elektrik camgöbeği kıvılcımları
+    sparks = [
+        (6, 9), (25, 10), (10, 18), (22, 17),
+        (4, 15), (27, 14), (14, 5), (17, 21),
     ]
-    for hl, ht, ph in rift_sizes:
-        fr = blank()
-        draw_space_rift(fr, 15.5, 16.5, hl, ht, angle=-0.24 + 0.03 * math.sin(ph), phase=ph)
-        # İç çekirdeğe süzülen ekstra yıldız izi
-        sparkle(fr, 15 + (ph % 3) - 1, 16, "W", "CI", size=0)
-        frames.append(fr)
+    sx1, sy1 = sparks[phase % len(sparks)]
+    sx2, sy2 = sparks[(phase + 3) % len(sparks)]
+    c.put(sx1, sy1, "0")
+    c.put(sx2, sy2, "2")
 
-    # 12: parlak merkez patlaması ile Skirk beliriyor
-    f12 = blank()
-    draw_space_rift(f12, 15.5, 16.5, 12.2, 5.0, angle=-0.26, phase=12)
-    f12.alpha_composite(dissolve_into_rift(idle0, 0.75))
-    sparkle(f12, 15, 16, "W", "CI", size=2)
-    frames.append(f12)
 
-    # 13: yarık içinden zarifçe çıkış
-    f13 = blank()
-    draw_space_rift(f13, 15.5, 16.5, 11.2, 3.6, angle=-0.26, phase=13)
-    f13.alpha_composite(dissolve_into_rift(idle0, 0.35))
+def build_doll():
+    frames = []
+
+    # 0: Kolunu yana kaldırır, parmak ucunda parlak kesik kıvılcımı belirir (video 00:02)
+    f0 = IDLE0.copy()
+    sway_lower_hair(f0, -1)
+    f0.blit(["..02", ".2K.", "5B.."], 22, 14)
+    f0.sparkle(25, 13, "0", "2")
+    frames.append(f0)
+
+    # 1: Havada jilet gibi parlak yatay beyaz-camgöbeği uzay kesiği çizer! (video 00:03)
+    f1 = IDLE0.copy()
+    sway_lower_hair(f1, -2)
+    f1.line(2, 14, 29, 14, "0")
+    f1.line(5, 13, 26, 13, "2")
+    f1.line(5, 15, 26, 15, "2")
+    f1.sparkle(16, 14, "0", "2")
+    frames.append(f1)
+
+    # 2: Yarık genişler, Skirk öne eğilip yarığa doğru hamle yapar (video 00:04 başı)
+    f2 = Canvas()
+    _draw_shattered_rift(f2, phase=0, wide=False)
+    f2.blit(["..A46444", ".A646446", "A699C646"], 1, 14)
+    f2.blit([
+        "..AC7997B..",
+        ".A6C3IJ34C.",
+        ".A64377346A",
+        "A6KK3JJ3K6A",
+        "A6CB4II45KA",
+        "..9LLL.LLL9",
+        "..BBB...BBB",
+        "..779...779",
+        "..A8.....A8",
+        ".979....979",
+    ], 8, 16)
+    draw_head_r(f2, ox=2, oy=5, eyes="open")
+    f2.line(18, 13, 29, 13, "0")
+    f2.line(19, 14, 28, 14, "2")
+    frames.append(f2)
+
+    # 3: Skirk BAŞ ÖNDE YARIĞIN İÇİNE DALAR! (video 00:04)
+    f3 = Canvas()
+    _draw_shattered_rift(f3, phase=1, wide=True)
+    # Gövdenin önü yarığa girmiş, uzun gümüş saç ve bacaklar arkadan içeri süzülüyor
+    f3.blit([
+        "..A44644....",
+        ".A4644466...",
+        "A6464466C...",
+        ".A69C646....",
+        "...9LLL.....",
+        "...BBB......",
+        "...779......",
+    ], 16, 11)
+    f3.sparkle(16, 13, "0", "2")
+    frames.append(f3)
+
+    # 4: Son gümüş saç parıltısı da yarığa çekilip kaybolur (video 00:05)
+    f4 = Canvas()
+    _draw_shattered_rift(f4, phase=2, wide=True)
+    f4.sparkle(16, 13, "0", "2")
+    f4.put(20, 12, "4")
+    f4.put(21, 13, "6")
+    frames.append(f4)
+
+    # 5-12: 8 karelik KESİNTİSİZ Kırık Uzay Yarığı döngüsü (Skirk içeride — zıplama/kırpma yok!)
+    for p in range(8):
+        f = Canvas()
+        _draw_shattered_rift(f, phase=p, wide=True)
+        frames.append(f)
+
+    # 13: Parçalanmış yarıktan Skirk'ün tüm gövdesi parlayarak öne adım atar! (video 00:06-00:07)
+    f13 = Canvas()
+    _draw_shattered_rift(f13, phase=3, wide=True)
+    f13.blit_canvas(IDLE0, 0, 32, dx=0, dy=-1)
+    f13.blit(["20802"], 13, 28)
+    f13.sparkle(9, 13, "0", "2")
+    f13.sparkle(22, 13, "0", "2")
     frames.append(f13)
 
-    # 14: Skirk tamamen çıktı (y=31), arkasında kapanan camgöbeği yarık çizgisi
-    f14 = blank()
-    draw_space_rift(f14, 15.5, 16.5, 10.0, 1.5, angle=-0.26, phase=14)
-    f14.alpha_composite(idle0)
+    # 14: Skirk yarığın önünde tam durur, sağ elinde buz-kristal Hiçlik Kılıcı parlar! (video 00:08)
+    f14 = Canvas()
+    _draw_shattered_rift(f14, phase=4, wide=True)
+    f14.blit_canvas(IDLE0, 0, 32, dx=0, dy=0)
+    f14.line(24, 19, 29, 27, "2")
+    f14.line(24, 20, 28, 27, "0")
+    f14.put(23, 19, "I")
+    f14.sparkle(29, 27, "0", "2")
     frames.append(f14)
 
-    # 15: sakin bitiş, son kıvılcımlar sönüyor
-    f15 = idle0.copy()
-    put(f15, 6, 20, "CY")
-    put(f15, 25, 14, "VL")
-    put(f15, 24, 13, "CI")
+    # 15: Yarık ince kıvılcımlara dağılıp kapanır, Skirk dingin duruşuna döner (video 00:09)
+    f15 = IDLE0.copy()
+    f15.put(5, 11, "2")
+    f15.put(26, 12, "2")
+    f15.put(8, 16, "8")
+    f15.put(24, 17, "8")
+    f15.put(15, 6, "0")
     frames.append(f15)
 
     return frames
 
 
-def run_right_upper(body_cut_y=24):
-    """Skirk'ün GERÇEK Chiori kalitesindeki 3/4 sağa dönük RunRight[2] baş+gövde+pelerin parçası!"""
-    return enhance_contrast(raw_frame("01-Saga-Yurume", 2)).crop((0, 0, S, body_cut_y))
-
-
-def run_right_full():
-    return enhance_contrast(raw_frame("01-Saga-Yurume", 0))
-
-
-def shear_forward(im, pivot_y=22, slope=0.14):
-    """Kareyi üst kısma doğru yumuşak biçimde öne (sağa) eğer (pürüzsüz uçuş / hamle dinamiği)."""
-    out = blank()
-    p = im.load()
-    for y in range(im.height):
-        dx = round((pivot_y - y) * slope)
-        for x in range(im.width):
-            px = p[x, y]
-            if px[3] > 0 and 0 <= x + dx < S:
-                out.putpixel((x + dx, y), px)
-    return out
-
-
-def strip_back_hair_tail(im, max_x=11, min_y=13):
-    """Sinüzoidal yeni saç/pelerin dalgasını eklemeden önce eski arka kuyruğu temizler."""
-    out = im.copy()
-    p = out.load()
-    for y in range(min_y, out.height):
-        for x in range(0, min(max_x, out.width)):
-            p[x, y] = (0, 0, 0, 0)
-    return out
-
-
-def draw_lush_hair_cape_wave(im, anchor_x, anchor_y, phase_i, mode="fly"):
-    """Skirk'ün GERÇEK gümüş saçına ve omuz/etek çizgisine kesintisiz bağlanan kalın 4 karelik sinüzoidal saç + pelerin!"""
-    ang_h = phase_i * (math.pi / 2.0)
-    ang_c = (phase_i - 1) * (math.pi / 2.0)
-    length_h = 14 if mode == "fly" else 12
-    length_c = 11 if mode == "fly" else 9
-
-    # Koyu çivit Hiçlik pelerini (kökten geniş başlayıp zarifçe incelen, asla ince çubuk gibi görünmez!)
-    for i in range(length_c):
-        t = i / max(length_c - 1, 1)
-        xx = anchor_x + 3 - i
-        if xx < 0:
-            continue
-        yc = anchor_y + 8.6 + t * 4.2 + math.sin(ang_c - t * 3.2) * (0.65 + 1.0 * t)
-        half = max(0.7, 2.3 * (1.0 - 0.52 * t))
-        y0, y1 = round(yc - half), round(yc + half)
-        for yy in range(y0, y1 + 1):
-            if yy == y1:
-                put(im, xx, yy, "OD")
-            elif yy == y0:
-                put(im, xx, yy, "OM")
-            elif i < 4:
-                put(im, xx, yy, "NV" if yy > y0 else "S2")
-            elif i < 7:
-                put(im, xx, yy, "RB" if (yy + phase_i) % 2 == 0 else "NV")
-            else:
-                put(im, xx, yy, "VP" if (yy + i) % 2 == 0 else "RB")
-
-    # Gür, katmanlı gümüş saç kurdelesi (kökü anchor_x+3'te başın içine yumuşak bağlanır!)
-    for i in range(length_h):
-        t = i / max(length_h - 1, 1)
-        xx = anchor_x + 3 - i
-        if xx < 0:
-            continue
-        yc = anchor_y + 1.2 + t * 3.6 + math.sin(ang_h - t * 3.8) * (0.7 + 1.25 * t)
-        half = max(0.8, 3.6 * (1.0 - 0.65 * t))
-        y0, y1 = round(yc - half), round(yc + half)
-        for yy in range(y0, y1 + 1):
-            if yy == y0:
-                put(im, xx, yy, "OH" if i < 7 else "OM")
-            elif yy == y1:
-                put(im, xx, yy, "OM" if i < 9 else "OD")
-            elif yy == y0 + 1 and i < 6:
-                put(im, xx, yy, "W")
-            elif yy <= round(yc):
-                put(im, xx, yy, "S1" if i < 8 else "S2")
-            else:
-                put(im, xx, yy, "S2" if i < 7 else "S3")
-
-
-def draw_thick_leg(im, x0, y0, x1, y1, knee_col="RB"):
-    """Çubuk bacak ASLA yok! En az 2-3px kalınlığında, Chiori/RunRight uyumlu koyu çivit çizme."""
-    steps = max(abs(x1 - x0), abs(y1 - y0), 1)
-    for i in range(steps + 1):
-        t = i / steps
-        bx = round(x0 + (x1 - x0) * t)
-        by = round(y0 + (y1 - y0) * t)
-        put(im, bx, by, "NV" if t < 0.72 else "OD")
-        put(im, bx + 1, by, "OM" if t < 0.72 else "OD")
-        if 0.35 <= t <= 0.55:
-            put(im, bx, by, knee_col)
-        if t < 0.25:
-            put(im, bx - 1, by, "OD")
-    # Çizme burnu / taban kalınlığı
-    put(im, x1, y1, "OD")
-    put(im, x1 + 1, y1, "OD")
-    put(im, x1 + 2, y1, "OM")
-
-
-def draw_thick_arm(im, x0, y0, x1, y1, glove_col="OD"):
-    """2px kalınlığında gümüş manşetli, koyu eldivenli kol."""
-    steps = max(abs(x1 - x0), abs(y1 - y0), 1)
-    for i in range(steps + 1):
-        t = i / steps
-        ax = round(x0 + (x1 - x0) * t)
-        ay = round(y0 + (y1 - y0) * t)
-        if t < 0.55:
-            put(im, ax, ay, "S1")
-            put(im, ax, ay + 1, "OM")
-        elif t < 0.8:
-            put(im, ax, ay, "NV")
-            put(im, ax, ay + 1, "OD")
-        else:
-            put(im, ax, ay, glove_col)
-            put(im, ax, ay + 1, "RB")
-
-
-def make_dash_row():
-    """Satır 11: Skirk'ün GERÇEK Chiori kalitesindeki 3/4 sağa dönük RunRight gövdesiyle keskin Hiçlik bıçak hamlesi!"""
-    base_upper = strip_back_hair_tail(run_right_upper(23), max_x=11, min_y=12)
-    base_full = run_right_full()
+# ---------------------------------------------------------------------------
+# SATIR 11: Dash (8 kare) — Keskin Hiçlik Kılıcı Hamlesi (sağa)
+# ---------------------------------------------------------------------------
+def build_dash():
     frames = []
+    # 0-1: Alçak hazırlık + kılıç çağırımı
+    for step in range(2):
+        c = Canvas()
+        c.blit(["..A46444", ".A646446", "A699C646", "A19A.A6."], 2, 16 + step)
+        c.blit([
+            "..AC7997B..",
+            ".A6C3IJ34C.",
+            ".A64377346A",
+            "A6KK3JJ3K6A",
+            "A6CB4II45KA",
+            "A6763IJ367A",
+            "A699652556A",
+            "..9LLL.LLL9",
+            "..BBB...BBB",
+            "..779...779",
+            "..A8.....A8",
+            ".979....979",
+        ], 9, 15 + step)
+        draw_head_r(c, ox=1, oy=3 + step, eyes="open")
+        c.line(20, 20 + step, 27, 17 + step, "2")
+        c.put(27, 17 + step, "0")
+        if step == 1:
+            c.sparkle(27, 17, "0", "2")
+        frames.append(c)
 
-    def dash_frame(mode, phase_i=0):
-        if mode == "prep":
-            f = blank()
-            f.alpha_composite(base_full, (-1, 1))
-            # Yere basan güçlü çizme kontrolü
-            rect(f, 11, 31, 14, 31, "OD")
-            rect(f, 18, 31, 22, 31, "OD")
-            draw_void_blade(f, 11, 23, 3, 20, bright=False)
-            sparkle(f, 10, 23, "CI", "CY", size=0)
-            return f
-
-        if mode == "recover":
-            f = base_full.copy()
-            draw_void_blade(f, 22, 22, 28, 27, bright=False)
-            return f
-
-        if mode == "end":
-            f = base_idle(0)
-            sparkle(f, 25, 22, "CI", "CY", size=0)
-            return f
-
-        # Atılım çekirdeği: gerçek RunRight[2] üst gövde + öne eğim + kalın bacaklar + gür dalgalanan saç!
-        f = blank()
-        body = shear_forward(base_upper, pivot_y=21, slope=0.18 if mode in ("lunge", "slash", "follow") else 0.10)
-        dy_body = 2 if mode in ("lunge", "slash") else 1
-        dx_body = 1 if mode in ("lunge", "slash", "follow") else 0
-        # Arkaya akan gür saç & pelerin
-        draw_lush_hair_cape_wave(f, 12 + dx_body, 11 + dy_body, phase_i, mode="dash")
-        # Kalın bacaklar (y=31'de sağlam duruş!)
-        if mode in ("lunge", "slash", "follow"):
-            draw_thick_leg(f, 14 + dx_body, 22 + dy_body, 6, 31, knee_col="RB")
-            draw_thick_leg(f, 19 + dx_body, 22 + dy_body, 22 + dx_body, 31, knee_col="PB")
+    # 2-4: İleri keskin hamle & camgöbeği hilal kesişi
+    for step in range(3):
+        c = Canvas()
+        dx = 2 + step
+        # Arkaya düz uzanan gümüş saç
+        c.blit([
+            "A334464446..",
+            "A44644466C..",
+            ".A6464466C..",
+            "..A69C646...",
+        ], 0, 14)
+        c.blit([
+            "..AC7997B..",
+            ".A6C3IJ34C.",
+            ".A64377346A",
+            "A6KK3JJ3K6A",
+            "A6CB4II45KA",
+            "A6763IJ367A",
+            "..9LLL..LL9",
+            "..BBB....BB",
+            ".779.....79",
+            "A8.......A8",
+            "97.......97",
+        ], 9 + min(dx, 3), 15)
+        draw_head_r(c, ox=2 + min(dx, 3), oy=3, eyes="open")
+        # Parlak camgöbeği & kobalt hilal kesişi (x=22..31)
+        if step == 0:
+            c.line(23, 12, 29, 18, "0")
+            c.line(22, 13, 28, 19, "2")
+            c.line(24, 24, 29, 18, "2")
+        elif step == 1:
+            c.line(24, 9, 31, 17, "0")
+            c.line(23, 10, 30, 18, "2")
+            c.line(22, 11, 29, 19, "5")
+            c.line(24, 26, 31, 17, "0")
+            c.line(23, 25, 30, 18, "2")
         else:
-            draw_thick_leg(f, 14, 22, 11, 31, knee_col="RB")
-            draw_thick_leg(f, 19, 22, 21, 31, knee_col="PB")
-        f.alpha_composite(body, (dx_body, dy_body))
-        # Ön kol ve Hiçlik bıçağı
-        if mode == "launch":
-            draw_thick_arm(f, 19, 19, 23, 17)
-            draw_void_blade(f, 24, 17, 30, 12, bright=True)
-        elif mode == "lunge":
-            draw_thick_arm(f, 20, 20, 24, 19)
-            draw_void_blade(f, 25, 19, 31, 18, bright=True)
-            draw_arc(f, 20, 19, 9.2, -0.85, 0.72, "CY", "CI")
-        elif mode == "slash":
-            draw_thick_arm(f, 20, 20, 24, 21)
-            draw_void_blade(f, 25, 21, 31, 25, bright=True)
-            draw_arc(f, 20, 19, 10.2, -1.15, 0.92, "CY", "CI")
-            draw_arc(f, 18, 19, 8.2, -0.95, 0.55, "VP", "CY")
-            sparkle(f, 30, 18, "W", "CY", size=0)
-        elif mode == "follow":
-            draw_thick_arm(f, 20, 20, 24, 22)
-            draw_void_blade(f, 25, 22, 30, 24, bright=False)
-            draw_arc(f, 18, 19, 8.8, -0.7, 0.45, "VP", "CY")
-            put(f, 2, 21, "CY")
-            put(f, 4, 23, "VL")
-        elif mode == "brake":
-            draw_thick_arm(f, 19, 19, 23, 21)
-            draw_void_blade(f, 24, 21, 28, 25, bright=False)
-            put(f, 7, 30, "CY")
-            put(f, 5, 29, "VL")
-        return f
+            c.line(26, 11, 31, 18, "2")
+            c.line(26, 25, 31, 18, "8")
+            c.sparkle(30, 16, "0", "2")
+        frames.append(c)
 
-    frames.append(dash_frame("prep", 0))
-    frames.append(dash_frame("launch", 1))
-    frames.append(dash_frame("lunge", 2))
-    frames.append(dash_frame("slash", 3))
-    frames.append(dash_frame("follow", 0))
-    frames.append(dash_frame("brake", 1))
-    frames.append(dash_frame("recover", 2))
-    frames.append(dash_frame("end", 3))
+    # 5-6: Kontrollü duruş & dağılan buz kıvılcımları
+    for step in range(2):
+        c = IDLE0.copy()
+        sway_lower_hair(c, -1 if step == 0 else 0)
+        if step == 0:
+            c.line(24, 18, 29, 24, "2")
+            c.put(29, 24, "0")
+            c.put(27, 13, "2")
+        else:
+            c.put(26, 19, "2")
+            c.put(28, 22, "8")
+        frames.append(c)
+
+    # 7: Dingin temel duruşa dönüş
+    frames.append(IDLE0.copy())
     return frames
 
 
-def draw_flight_frame(mode, phase_i=0):
-    """Satır 12 (ClimbRight): Skirk'ün GERÇEK Chiori kalitesindeki 3/4 RunRight gövdesiyle görkemli Hiçlik Uçuşu!
-    Sıfır çubuk bacak, sıfır kopuk nokta, 100% bütünleşmiş sanat dili!
-    """
-    base_upper = strip_back_hair_tail(run_right_upper(23), max_x=11, min_y=12)
-    base_full = run_right_full()
-    f = blank()
+# ---------------------------------------------------------------------------
+# SATIR 12 & 13: ClimbRight & ClimbLeft (8'er kare) — Hiçlik Uçuşu (glide)
+# 0-1 kalkış, 2-5 pürüzsüz süzülüş döngüsü, 6-7 iniş
+# ---------------------------------------------------------------------------
+def build_glide_right():
+    frames = []
+    # (bob, hair_wave, leg_bend, sparkle_phase)
+    specs = [
+        (0,  0, 0, 0),  # 0: kalkış başı
+        (-2, 1, 1, 1),  # 1: yükseliş
+        (-3, 0, 2, 2),  # 2: süzülüş döngüsü 1
+        (-4, 1, 2, 3),  # 3: süzülüş döngüsü 2
+        (-3, 2, 2, 4),  # 4: süzülüş döngüsü 3
+        (-2, 1, 2, 5),  # 5: süzülüş döngüsü 4
+        (-1, 0, 1, 6),  # 6: alçalış
+        (0,  0, 0, 7),  # 7: yumuşak iniş
+    ]
+    for bob, hw, lb, sp in specs:
+        c = Canvas()
+        # Arkaya uçuşan uzun gümüş saç ve pelerin
+        tail_x = 1 + (1 if hw == 2 else 0)
+        c.blit([
+            "....A3344644..",
+            "..AA44644466..",
+            ".A44644466C...",
+            "A464466466C...",
+            "A69C6464C6....",
+            ".A9A.A646.....",
+        ], tail_x, 12 + bob)
 
-    if mode == "take0":
-        # f0: odaklanmış çömelme (gerçek RunRight gövde), altında çiçeklenen mor-camgöbeği yıldız halkası!
-        ellipse_ring(f, 15.5, 30.2, 8.8, 1.5, "CY", fill="VP")
-        put(f, 8, 30, "CI")
-        put(f, 23, 30, "CI")
-        f.alpha_composite(base_full.crop((0, 0, S, 26)), (0, 2))
-        draw_thick_leg(f, 14, 25, 13, 31, knee_col="RB")
-        draw_thick_leg(f, 18, 25, 19, 31, knee_col="PB")
-        sparkle(f, 24, 21, "CI", "CY", size=0)
-        return f
+        # Süzülen gövde
+        c.blit([
+            "...AC7997B...",
+            "..A6C3IJ34C..",
+            "..A64377346A.",
+            ".A464344346A.",
+            ".A6KK3JJ3K6A.",
+            ".A6CB4II45KA.",
+            ".A6BB4584BKA.",
+            ".A6763IJ367A.",
+            "A6996525569A.",
+        ], 10, 14 + bob)
 
-    if mode == "take1":
-        # f1: yerden 3px süzülerek kalkış, parlayan çift halka, yukarı kalkmış zarif eldivenli el!
-        ellipse_ring(f, 15.5, 29.8, 10.2, 1.8, "CY", fill="VP", gaps=0.1, phase=0.5)
-        ellipse_ring(f, 15.5, 27.6, 6.8, 1.2, "CI", gaps=0.35, phase=1.2)
-        for sx, sy in [(6, 26), (8, 23), (23, 25), (25, 22)]:
-            put(f, sx, sy, "CY" if sx < 16 else "CI")
-        body = shear_forward(base_upper, pivot_y=21, slope=0.06)
-        draw_lush_hair_cape_wave(f, 12, 10, 0, mode="fly")
-        # Yerden kesilmiş kalın çizmeler (uçları y=26..27)
-        draw_thick_leg(f, 14, 21, 13, 27, knee_col="RB")
-        draw_thick_leg(f, 19, 21, 20, 25, knee_col="PB")
-        f.alpha_composite(body, (0, -1))
-        draw_thick_arm(f, 20, 17, 24, 15)
-        sparkle(f, 26, 13, "CI", "CY", size=0)
-        return f
+        # Bacaklar: uçarken zarifçe arkaya eğimli, inişte düz
+        if lb == 2:
+            c.blit(["LLL.", "BBB.", "779.", "A8..", "97.."], 12, 23 + bob)
+            c.blit(["LLL.", "BBB.", "779.", "A8..", "97.."], 17, 22 + bob)
+        elif lb == 1:
+            c.blit(["LLL.", "BBB.", "779.", "A8..", "97.."], 13, 23 + bob)
+            c.blit(["LLL.", "BBB.", "779.", ".A8.", ".97."], 17, 23 + bob)
+        else:
+            c.blit(["LLL...LLL", "BBB...BBB", "779...779", ".A8....A8", "979...979"], 12, 23)
 
-    if mode == "fly":
-        # f2-f5: Görkemli 3/4 sağa açılı Hiçlik Uçuş döngüsü (gerçek Chiori kalitesindeki Skirk + sinüzoidal saç/pelerin + camgöbeği-mor enerji!)
-        bob = [0, -1, 0, 1][phase_i]
-        ang_p = phase_i * (math.pi / 2.0)
+        # 3/4 sağa dönük onaylı v3 baş
+        draw_head_r(c, ox=3, oy=2 + bob, eyes="open")
 
-        # 1) Arkada kavisli akan yıldız tozu şeridi
-        for i in range(9):
-            t = i / 8.0
-            sx = round(9 - t * 8.0)
-            sy = round(23 + bob * 0.4 + math.sin(ang_p - t * 3.8) * 1.3 - t * 1.0)
-            col = "CI" if i < 2 else "CY" if i < 5 else "VL"
-            put(f, sx, sy, col)
-            if i in (1, 4):
-                put(f, sx + 1, sy + 2, "CY" if i == 1 else "VL")
-
-        # 2) Gür, kalın, 4 karelik sinüzoidal gümüş saç & koyu-çivit pelerin!
-        draw_lush_hair_cape_wave(f, 13, 10 + bob, phase_i, mode="fly")
-
-        # 3) Zarif kalın çizmeler: ön/sağ diz hafif kıvrık, arka/sol bacak geriye-aşağı uzanmış!
-        draw_thick_leg(f, 14, 22 + bob, 9, 27 + bob, knee_col="RB")
-        draw_thick_leg(f, 19, 21 + bob, 17, 26 + bob, knee_col="PB")
-
-        # 4) Gerçek Chiori kalitesindeki Skirk 3/4 baş + gümüş omuzlu ceket + altın toka!
-        body = shear_forward(base_upper, pivot_y=20, slope=0.14)
-        f.alpha_composite(body, (1, bob))
-
-        # 5) Öne uzatılmış eldivenli el ve dans eden camgöbeği-mor Hiçlik enerjisi (wisp!)
-        draw_thick_arm(f, 20, 18 + bob, 25, 16 + bob)
-        wx, wy = 27, 15 + bob + round(math.sin(ang_p) * 0.7)
-        sparkle(f, wx, wy, "CI", "CY", size=1)
-        put(f, wx - 1, wy + (-1 if phase_i in (0, 1) else 1), "VL")
-        put(f, min(31, wx + 1), max(0, wy - 2), "W" if phase_i % 2 == 0 else "CY")
-        return f
-
-    if mode == "land0":
-        # f6: dikelerek yumuşak iniş (gerçek RunRight + bütün saç akışı — ASLA kopuk nokta yok!)
-        ellipse_ring(f, 15.5, 30.2, 6.2, 1.1, "VP")
-        put(f, 10, 30, "CY")
-        put(f, 21, 30, "CY")
-        body = shear_forward(base_upper, pivot_y=22, slope=0.03)
-        draw_lush_hair_cape_wave(f, 12, 10, 2, mode="dash")
-        draw_thick_leg(f, 14, 22, 13, 29, knee_col="RB")
-        draw_thick_leg(f, 19, 22, 19, 28, knee_col="PB")
-        f.alpha_composite(body, (0, 0))
-        put(f, 24, 25, "CI")
-        put(f, 7, 26, "VL")
-        return f
-
-    # land1 (f7): y=31'de vakur dik iniş!
-    f7 = base_idle(0)
-    put(f7, 7, 30, "CY")
-    put(f7, 6, 29, "VL")
-    put(f7, 24, 30, "CY")
-    put(f7, 25, 29, "CI")
-    put(f7, 9, 31, "VP")
-    put(f7, 22, 31, "VP")
-    return f7
+        # Hiçlik uçuş izi & camgöbeği parçacıklar
+        if lb >= 1:
+            c.line(2, 21 + bob, 9, 23 + bob, "8")
+            c.put(3 + (sp % 4), 19 + bob, "2")
+            c.put(5 + (sp % 3), 25 + bob, "0")
+        if sp in (1, 3, 5):
+            c.sparkle(25, 16 + bob, "0", "2")
+        frames.append(c)
+    return frames
 
 
-def make_flight_right_row():
+def build_glide_left(glide_right):
+    return [f.hflip() for f in glide_right]
+
+
+# ---------------------------------------------------------------------------
+# SAYFA BİRLEŞTİRME & ÖNİZLEME
+# ---------------------------------------------------------------------------
+def build_all_rows():
+    idle = build_idle()
+    run_r = build_run_right()
+    run_l = build_run_left(run_r)
+    wave = build_wave()
+    jump = build_jump()
+    sit = build_sit()
+    talk = build_talk()
+    play = build_play()
+    think = build_think()
+    doll = build_doll()
+    dash = build_dash()
+    climb_r = build_glide_right()
+    climb_l = build_glide_left(climb_r)
+
     return [
-        draw_flight_frame("take0"),
-        draw_flight_frame("take1"),
-        draw_flight_frame("fly", 0),
-        draw_flight_frame("fly", 1),
-        draw_flight_frame("fly", 2),
-        draw_flight_frame("fly", 3),
-        draw_flight_frame("land0"),
-        draw_flight_frame("land1"),
+        ("00 Idle", idle),
+        ("01 RunRight", run_r),
+        ("02 RunLeft", run_l),
+        ("03 Wave", wave),
+        ("04 Jump", jump),
+        ("05 Sit (Uyuma)", sit),
+        ("06 Talk", talk),
+        ("07 Play", play),
+        ("08 Think", think),
+        ("09 Doll (Yarik 1)", doll[:8]),
+        ("10 Doll (Yarik 2)", doll[8:]),
+        ("11 Dash", dash),
+        ("12 ClimbRight", climb_r),
+        ("13 ClimbLeft", climb_l),
     ]
 
 
-def build_rows():
-    idle_frames = [enhance_contrast(raw_frame("03-Bekleme", i)) for i in [0, 2, 3, 5, 7, 9]]
-    # Idle 4'te sakin göz kırpma garanti et
-    idle_frames[4] = close_eyes_on(idle_frames[4])
+def export_sheet(rows, out_dir):
+    sheet = Image.new("RGBA", (W * COLS, H * ROWS), (0, 0, 0, 0))
+    for r_idx, (_, frames) in enumerate(rows):
+        for c_idx, cv in enumerate(frames):
+            im = cv.to_image().resize((S * ZOOM, S * ZOOM), Image.NEAREST)
+            sheet.paste(im, (c_idx * W, r_idx * H + TOP_OFF), im)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    sheet_path = out_dir / "spritesheet.png"
+    sheet.save(sheet_path, optimize=True)
 
-    run_right = [enhance_contrast(raw_frame("01-Saga-Yurume", i)) for i in range(0, 16, 2)]
-    run_left = [enhance_contrast(raw_frame("02-Sola-Yurume", i)) for i in range(0, 16, 2)]
-    wave = make_wave_row()
-    jump = make_jump_row()
-    sit = make_sit_row()
-    talk = make_talk_row()
-    play = make_play_row()
-    think = make_think_row()
-    doll = make_doll_rows()
-    dash = make_dash_row()
-    flight_r = make_flight_right_row()
-    flight_l = [fr.transpose(Image.FLIP_LEFT_RIGHT) for fr in flight_r]
-
-    return [
-        idle_frames,       # 0: Idle (6)
-        run_right,         # 1: RunRight (8)
-        run_left,          # 2: RunLeft (8)
-        wave,              # 3: Wave (4)
-        jump,              # 4: Jump (5)
-        sit,               # 5: Sit (8)
-        talk,              # 6: Talk (6)
-        play,              # 7: Play (6)
-        think,             # 8: Think (6)
-        doll[:8],          # 9: Doll üst (8)
-        doll[8:],          # 10: Doll alt (8)
-        dash,              # 11: Dash (8)
-        flight_r,          # 12: ClimbRight / Hiçlik Uçuşu Sağa (8)
-        flight_l,          # 13: ClimbLeft / Hiçlik Uçuşu Sola (8)
-    ]
-
-
-def main():
-    rows = build_rows()
-    assert len(rows) == 14
-    sheet = Image.new("RGBA", (W * 8, H * len(rows)), (0, 0, 0, 0))
-    for r, frames in enumerate(rows):
-        for c, f in enumerate(frames):
-            assert f.size == (S, S), (r, c, f.size)
-            big = f.resize((S * ZOOM, S * ZOOM), Image.NEAREST)
-            sheet.paste(big, (c * W, r * H + FOOT - big.height))
-
-    OUT.mkdir(parents=True, exist_ok=True)
-    sheet.save(OUT / "spritesheet.png", optimize=True)
     pet = {
         "id": "skirk",
         "displayName": "Skirk",
@@ -1363,8 +1146,61 @@ def main():
         "rise": "glide",
         "climb": True,
     }
-    (OUT / "pet.json").write_text(json.dumps(pet, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print("Skirk tamam:", sheet.size, [len(r) for r in rows])
+    (out_dir / "pet.json").write_text(
+        json.dumps(pet, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"Skirk v3 kaydedildi: {sheet_path} ({sheet.size[0]}x{sheet.size[1]})")
+    return sheet
+
+
+def export_preview(rows, preview_dir):
+    preview_dir.mkdir(parents=True, exist_ok=True)
+    z = 4
+    cw = S * z
+    lbl_w = 130
+    pad = 8
+    im_w = lbl_w + COLS * (cw + pad) + pad
+    im_h = ROWS * (cw + pad) + pad
+
+    for tag, bg, fg in [
+        ("light", (242, 244, 248, 255), (32, 36, 50, 255)),
+        ("dark", (26, 29, 40, 255), (226, 232, 240, 255)),
+    ]:
+        board = Image.new("RGBA", (im_w, im_h), bg)
+        d = ImageDraw.Draw(board)
+        for r_idx, (name, frames) in enumerate(rows):
+            y = pad + r_idx * (cw + pad)
+            d.text((10, y + cw // 2 - 6), name, fill=fg)
+            for c_idx, cv in enumerate(frames):
+                x = lbl_w + c_idx * (cw + pad)
+                up = cv.to_image().resize((cw, cw), Image.NEAREST)
+                board.paste(up, (x, y), up)
+        out_p = preview_dir / f"skirk_v3_all_rows_{tag}.png"
+        board.save(out_p)
+        print("önizleme:", out_p)
+
+    # Yakın çekim: Sit (Havada Uyuma) ve Doll (Yarık)
+    z2 = 6
+    cw2 = S * z2
+    hl_rows = [rows[5], rows[9], rows[10]]
+    hl = Image.new("RGBA", (lbl_w + COLS * (cw2 + pad) + pad, len(hl_rows) * (cw2 + pad) + pad), (26, 29, 40, 255))
+    d2 = ImageDraw.Draw(hl)
+    for r_i, (name, frames) in enumerate(hl_rows):
+        y = pad + r_i * (cw2 + pad)
+        d2.text((10, y + cw2 // 2 - 6), name, fill=(226, 232, 240, 255))
+        for c_i, cv in enumerate(frames):
+            x = lbl_w + c_i * (cw2 + pad)
+            up = cv.to_image().resize((cw2, cw2), Image.NEAREST)
+            hl.paste(up, (x, y), up)
+    hl.save(preview_dir / "skirk_v3_sleep_and_rift.png")
+
+
+def main():
+    rows = build_all_rows()
+    export_sheet(rows, OUT_DIR)
+    if "--preview" in sys.argv:
+        idx = sys.argv.index("--preview")
+        export_preview(rows, Path(sys.argv[idx + 1]))
 
 
 if __name__ == "__main__":

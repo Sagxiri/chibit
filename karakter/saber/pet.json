@@ -1,0 +1,10 @@
+{
+  "id": "saber",
+  "displayName": "Saber",
+  "personality": "stern",
+  "greeting": "Benim ustam sen misin?",
+  "spritesheetPath": "spritesheet.png",
+  "license": "unspecified",
+  "rise": "rope",
+  "climb": true
+}
