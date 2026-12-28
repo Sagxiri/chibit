@@ -17,7 +17,7 @@ English | [Türkçe](README.tr.md)
 <a href="https://github.com/Sagxiri/chibit/releases/latest/download/Chibit.exe"><img src="belgeler/gorsel/windows-en.svg" alt="Download for Windows" height="44"></a>
 <a href="https://github.com/Sagxiri/chibit/releases/latest/download/Chibit-linux-x86_64.tar.gz"><img src="belgeler/gorsel/linux-en.svg" alt="Download for Linux" height="44"></a>
 
-<img src="belgeler/gorsel/demo.gif" alt="Chibit running on a desktop: characters walk, ride down from a window, perform and open their menu" width="800">
+<img src="belgeler/gorsel/demo.gif" alt="Chibit running on a desktop: characters walk, come down from a window, show their moves and open the menu" width="800">
 
 <sub>Recorded from the running app on Linux.</sub>
 
@@ -30,55 +30,42 @@ Chibit puts a small pixel character on your desktop. It walks along the taskbar,
 
 ## Characters
 
-<table>
-<tr>
-<td width="180"><img src="belgeler/gorsel/chiori.gif" alt="Chiori calls her doll and swings her blade" width="160"></td>
-<td>
+<img src="belgeler/gorsel/chiori.gif" alt="Chiori calls her doll and swings her blade" width="150" align="left">
 
 ### Chiori
 Calm, curious, sharp-tongued tailor. Calls her doll, suggests outfits, climbs by rope.
 
 On Windows she also explores on her own: she walks into desktop folders and carries icons around.
 
-</td>
-</tr>
-<tr>
-<td width="180"><img src="belgeler/gorsel/layla.gif" alt="Layla opens a star chart, then falls asleep" width="160"></td>
-<td>
+<br clear="left">
+
+<img src="belgeler/gorsel/layla.gif" alt="Layla opens a star chart, then falls asleep" width="150" align="left">
 
 ### Layla
 Always short on sleep. Reads her star chart, keeps you company for a 40-minute study session, dozes off in daylight and travels on a small cloud.
 
-</td>
-</tr>
-<tr>
-<td width="180"><img src="belgeler/gorsel/nilou.gif" alt="Nilou dances" width="160"></td>
-<td>
+<br clear="left">
+
+<img src="belgeler/gorsel/nilou.gif" alt="Nilou dances" width="150" align="left">
 
 ### Nilou
 Cheerful and restless. Has a 24-frame dance of her own, plays hide-and-seek and hops up on steps of water.
 
-</td>
-</tr>
-<tr>
-<td width="180"><img src="belgeler/gorsel/saber.gif" alt="Saber eats, then swings her sword" width="160"></td>
-<td>
+<br clear="left">
+
+<img src="belgeler/gorsel/saber.gif" alt="Saber eats, then swings her sword" width="150" align="left">
 
 ### Saber
 Serious, except about food. Greets you when picked, eats on request, swings her sword with both hands and flies on a gold and green trail.
 
-</td>
-</tr>
-<tr>
-<td width="180"><img src="belgeler/gorsel/skirk.gif" alt="Skirk crosses her blades and floats" width="160"></td>
-<td>
+<br clear="left">
+
+<img src="belgeler/gorsel/skirk.gif" alt="Skirk crosses her blades and floats" width="150" align="left">
 
 ### Skirk
 Cold and brief. Trains with two blades, runs a 25-minute focus timer, sleeps in mid-air and flies instead of climbing.
 
-</td>
-</tr>
-</table>
+<br clear="left">
 
 ## What you can do
 

@@ -2,7 +2,7 @@ name: Linux
 
 on:
   push:
-    branches: [main, yazilim]
+    branches: [main, yazilim, vitrin]
   pull_request:
 
 permissions:

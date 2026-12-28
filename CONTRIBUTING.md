@@ -17,7 +17,7 @@ Good to know:
 
 - Text shown to users is Turkish. Code comments are short and Turkish.
 - Logic shared by both systems lives in `src/*.rs`; system calls live in `src/<module>/win.rs` and `linux.rs`. The map is in [MODULLER.md](belgeler/MODULLER.md).
-- The pictures in the README come from `araclar/marka.py`, `araclar/galeri.py` and `araclar/demo_kaydi.py`.
+- The pictures in the README come from `araclar/marka.py`, `araclar/galeri.py`, `araclar/demo_kaydi.py` and `araclar/demo_gif.py`.
 
 ## Characters
 

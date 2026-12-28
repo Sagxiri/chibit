@@ -27,55 +27,42 @@ Chibit masaüstüne küçük bir piksel karakter koyar. Görev çubuğunda yür�
 
 ## Karakterler
 
-<table>
-<tr>
-<td width="180"><img src="belgeler/gorsel/chiori.gif" alt="Chiori bebeğini çağırıyor ve kılıcını savuruyor" width="160"></td>
-<td>
+<img src="belgeler/gorsel/chiori.gif" alt="Chiori bebeğini çağırıyor ve kılıcını savuruyor" width="150" align="left">
 
 ### Chiori
 Sakin, meraklı, sivri dilli terzi. Bebeğini çağırır, kombin önerir, iple tırmanır.
 
 Windows'ta kendi başına da keşfe çıkar: masaüstündeki klasörlere girer, simgeleri taşır.
 
-</td>
-</tr>
-<tr>
-<td width="180"><img src="belgeler/gorsel/layla.gif" alt="Layla yıldız haritasını açıyor, sonra uyuyor" width="160"></td>
-<td>
+<br clear="left">
+
+<img src="belgeler/gorsel/layla.gif" alt="Layla yıldız haritasını açıyor, sonra uyuyor" width="150" align="left">
 
 ### Layla
 Hep uykusuz. Yıldız haritasına bakar, 40 dakikalık derste sana eşlik eder, gündüz de uyuklar, küçük bir bulutla gezer.
 
-</td>
-</tr>
-<tr>
-<td width="180"><img src="belgeler/gorsel/nilou.gif" alt="Nilou dans ediyor" width="160"></td>
-<td>
+<br clear="left">
+
+<img src="belgeler/gorsel/nilou.gif" alt="Nilou dans ediyor" width="150" align="left">
 
 ### Nilou
 Neşeli, yerinde duramaz. Kendine ait 24 karelik dansı var, saklambaç oynar, su basamaklarından seker.
 
-</td>
-</tr>
-<tr>
-<td width="180"><img src="belgeler/gorsel/saber.gif" alt="Saber yemek yiyor, sonra kılıcını savuruyor" width="160"></td>
-<td>
+<br clear="left">
+
+<img src="belgeler/gorsel/saber.gif" alt="Saber yemek yiyor, sonra kılıcını savuruyor" width="150" align="left">
 
 ### Saber
 Ciddi, ama yemeğe düşkün. Seçilince selam verir, isteyince yemeğini yer, iki elle kılıç savurur, altın ve yeşil iz bırakarak uçar.
 
-</td>
-</tr>
-<tr>
-<td width="180"><img src="belgeler/gorsel/skirk.gif" alt="Skirk kılıçlarını çaprazlıyor ve havada süzülüyor" width="160"></td>
-<td>
+<br clear="left">
+
+<img src="belgeler/gorsel/skirk.gif" alt="Skirk kılıçlarını çaprazlıyor ve havada süzülüyor" width="150" align="left">
 
 ### Skirk
 Soğuk, az konuşur. Çift kılıçla çalışır, 25 dakikalık odak süresi tutar, havada uyur, tırmanmak yerine uçar.
 
-</td>
-</tr>
-</table>
+<br clear="left">
 
 ## Kullanım
 
