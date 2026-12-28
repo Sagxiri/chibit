@@ -1,9 +1,8 @@
-# Modül sözleşmesi
+# Modüller
 
 Windows 11 masaüstü karakteri. Rust + `windows` crate, ağ erişimi yok, web görünümü yok.
-Ortak türler `src/types.rs`. Her dosyanın tek sahibi var; başkasının dosyasını, `types.rs`, `lib.rs`, `main.rs` ve `Cargo.toml` dosyasını değiştirme. Eksik bir şey varsa raporunda yaz.
+Ortak türler `src/types.rs`. Aynı dosyada aynı anda iki kişi çalışmasın; `types.rs` ve `main.rs` herkesi etkiler, değiştirmeden önce haber ver.
 Kullanıcıya görünen metin Türkçe. Yorumlar az ve Türkçe. `unwrap` yalnız testlerde.
-Karakter dosyalarına (`karakter/`) dokunma, yeni karakter görseli üretme.
 
 ## A: `brain.rs` (saf mantık, Windows çağrısı yok)
 ```rust
@@ -17,7 +16,7 @@ impl Brain {
 
 ## B: `sprite.rs`, `window.rs`, `world.rs`
 ```rust
-// sprite.rs — 8 sütun x 9-12 satır, 192x208 kare; webp veya png
+// sprite.rs — 8 sütun x 9-17 satır, 192x208 kare; webp veya png
 pub struct Sheet;
 impl Sheet {
     pub fn load(dir: &Path) -> Result<Sheet, String>; // pet.json içindeki spritesheetPath
@@ -93,8 +92,10 @@ Kabuk arayüzünü ayrı iş parçacığında okur ve simge yerini değiştirir.
 - `toys.rs`: taşınan simge (`Cargo`) ve top (`Ball`) fiziği. Ayrı `Overlay` pencerelerinde çizilir (`window.rs`).
 - `audio.rs`: çıkış ses düzeyinden müzik ve vuruş sezer, ses verisini okumaz.
 
-## Menü, sohbet, ip (27 Aralık 2026)
+## Menü, sohbet, ip
 - `panel.rs`: sağ tık menüsü. Kendi penceresi ve klavye odağı vardır; `Action::Command` (window.rs komut numaraları) veya `Action::Say` döndürür.
 - `text.rs`: tuvale yazı basar. `chat.rs`: Claude Code'u iş parçacığında çalıştırır, cevabın başındaki `[hareket]` sabit listeden `Deed` olur.
-- `brain.rs`: `jump_to` yolu seçer: `HOP` altı zıplama, üstü `Reach > Throw > Climb`, `LONG_DROP`tan derine `Slide`. `Pose.rope` ayrı katmanda `view::paint_rope` ile çizilir.
+- `brain.rs`: `jump_to` yolu seçer: `HOP` altı zıplama, üstü `Reach > Throw > Climb`, `LONG_DROP`tan derine `Slide`. `Brain.rise` ip değilse `State::Ride` (`way`: yol, `Pose.ride`: çizim). `Pose.rope` ayrı katmanda `view::paint_rope` ile çizilir.
+- `Nature::temper`: hız, dinlenme, yaylanma ve nefes çarpanları; `Brain` ve `Motion` kullanır.
+- `desktop.rs`: `attend(simge, klasörde mi, dinlen)` okuma sıklığını belirler; `snapshot()` paylaşılan `Arc` döndürür.
 - Zıplamada döndürme yoktur; piksel resim dönünce bozulur.

@@ -4,5 +4,6 @@
 target = "x86_64-pc-windows-gnullvm"
 
 [target.x86_64-pc-windows-gnullvm]
-linker = "C:/workspace/araclar/llvm-mingw/llvm-mingw-20261215-ucrt-x86_64/bin/x86_64-w64-mingw32-clang.exe"
+# LLVM-MinGW'nin bin klasörü PATH içinde olmalı (README: Derleme).
+linker = "x86_64-w64-mingw32-clang"
 rustflags = ["-Ctarget-feature=+crt-static"]

@@ -1228,28 +1228,35 @@ fn push_menu(
     panel.set_state(menu_state(s, hidden, autostart, characters, character, inside));
 }
 
-/// Tek dosyalık paket: karakteri kullanıcının uygulama klasörüne açar.
+/// Tek dosyalık paket: karakterleri kullanıcının uygulama klasörüne açar.
 #[cfg(feature = "paket")]
 fn app_dir() -> Result<PathBuf, String> {
-    const FILES: [(&str, &[u8]); 2] = [
-        ("pet.json", include_bytes!("../karakter/chiori/pet.json")),
-        ("spritesheet.png", include_bytes!("../karakter/chiori/spritesheet.png")),
-    ];
+    macro_rules! pets {
+        ($($id:literal),*) => {
+            [$((
+                $id,
+                include_bytes!(concat!("../karakter/", $id, "/pet.json")).as_slice(),
+                include_bytes!(concat!("../karakter/", $id, "/spritesheet.png")).as_slice(),
+            )),*]
+        };
+    }
     let home = std::env::var_os("LOCALAPPDATA").ok_or("Kullanıcı klasörü bulunamadı.")?;
-    let home = PathBuf::from(home).join("MasaustuKarakter");
-    let pet = home.join("karakter").join("chiori");
+    let home = PathBuf::from(home).join("MasaustuKarakterV2");
     let write = || -> std::io::Result<()> {
-        std::fs::create_dir_all(&pet)?;
-        for (name, data) in FILES {
-            let path = pet.join(name);
-            // Yarım kalmış veya eski sürümden kalma dosya yenilenir.
-            if std::fs::read(&path).ok().as_deref() != Some(data) {
-                std::fs::write(&path, data)?;
+        for (id, pet, sheet) in pets!("chiori", "layla", "nilou", "skirk") {
+            let dir = home.join("karakter").join(id);
+            std::fs::create_dir_all(&dir)?;
+            for (name, data) in [("pet.json", pet), ("spritesheet.png", sheet)] {
+                let path = dir.join(name);
+                // Yarım kalmış veya eski sürümden kalma dosya yenilenir.
+                if std::fs::read(&path).ok().as_deref() != Some(data) {
+                    std::fs::write(&path, data)?;
+                }
             }
         }
         Ok(())
     };
-    write().map_err(|e| format!("Karakter dosyaları açılamadı ({}): {e}", pet.display()))?;
+    write().map_err(|e| format!("Karakter dosyaları açılamadı ({}): {e}", home.display()))?;
     Ok(home)
 }
 

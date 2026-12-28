@@ -1,4 +1,4 @@
-//! Modüllerin ortak sözleşmesi. Tüm koordinatlar fiziksel ekran pikselidir, y aşağı doğru artar.
+//! Modüllerin ortak türleri. Tüm koordinatlar fiziksel ekran pikselidir, y aşağı doğru artar.
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
